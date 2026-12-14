@@ -1,0 +1,947 @@
+# Hardware Validation and Testing
+
+## Overview
+
+Initial hardware validation was performed on 2026-12-14.
+
+The purpose of these tests was to verify that the Raspberry
+Pi Pico 2 WH can operate the Pimoroni display, DHT22 sensor
+and Bluetooth LE receiver simultaneously.
+
+Testing was performed incrementally before developing
+the persistent weather display application.
+
+## Test Environment
+
+| Component | Configuration |
+|---|---|
+| Microcontroller | Raspberry Pi Pico 2 WH |
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Display | Pimoroni Pico Display Pack 2.0 |
+| Display resolution | 320 x 240 |
+| Framebuffer | RGB565 |
+| Backlight | 50 percent |
+| Indoor sensor | Grove DHT22 / AM2302 |
+| DHT22 GPIO | GP2 |
+| DHT22 supply voltage | 3.3 V |
+| Development computer | Windows 11 |
+| Programming utility | mpremote 1.29.0 |
+| USB serial port | COM3 |
+| Power source | Development computer USB |
+
+All tests were executed using temporary MicroPython code.
+
+No persistent application was installed on the Pico.
+
+## Test Summary
+
+| ID | Test | Result |
+|---|---|---|
+| T01 | Firmware and USB communication | PASS |
+| T02 | Required module imports | PASS |
+| T03 | Bluetooth LE initialization | PASS |
+| T04 | Passive Bluetooth LE scanning | PASS |
+| T05 | Ruuvi RAWv2 packet detection | PASS |
+| T06 | Display software initialization | PASS |
+| T07 | Physical display operation | PASS |
+| T08 | Standalone DHT22 measurements | PASS |
+| T09 | DHT22 and display integration | PASS |
+| T10 | Full system integration | PARTIAL PASS |
+| T11 | Recovery from DHT22 power loss | PASS |
+| T12 | Repeat 60-cycle integration test | PASS |
+
+The initial full system integration test (T10) did not meet
+the original 60/60 successful DHT22 measurement criterion
+because of an accidental sensor power disconnection.
+
+The subsequent integration retest (T12) achieved 60 successful
+DHT22 measurements without errors while receiving 5585 BLE
+advertisements, including 216 matching Ruuvi RAWv2 advertisements.
+
+The original T10 result is retained as part of the development
+history. The successful T12 retest satisfies the original
+60-cycle functional acceptance criterion.
+
+See [Diagnostic Script Validation](#diagnostic-script-validation)
+for the complete retest results.
+
+## T01 - Firmware and USB Communication
+
+### Objective
+
+Verify that the installed firmware is operational and
+accessible through the USB serial interface.
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| Platform | rp2 |
+| Board | pico2_w |
+| Microcontroller | RP2350 |
+| USB serial connection | COM3 |
+| Free MicroPython heap | 426,880 bytes |
+| Allocated MicroPython heap | 4,864 bytes |
+| Initial filesystem | Empty |
+
+Result: PASS.
+
+## T02 - Required Module Imports
+
+### Objective
+
+Verify that the firmware provides the modules required
+for the planned weather display application.
+
+| Module | Result |
+|---|---|
+| bluetooth | PASS |
+| picographics | PASS |
+| dht | PASS |
+
+The machine, gc and time modules were also successfully
+used during subsequent hardware tests.
+
+Result: PASS.
+
+## T03 - Bluetooth LE Initialization
+
+### Objective
+
+Verify that the Bluetooth LE interface can be initialized,
+activated and deactivated.
+
+| Parameter | Result |
+|---|---|
+| Free heap before activation | 426,960 bytes |
+| Free heap after activation | 426,832 bytes |
+| Observed heap difference | 128 bytes |
+| Bluetooth activation | Successful |
+| Bluetooth deactivation | Successful |
+
+The observed heap difference does not include all native
+Bluetooth stack memory allocations.
+
+Result: PASS.
+
+## T04 - Passive Bluetooth LE Scanning
+
+### Objective
+
+Verify that the Pico can receive nearby Bluetooth LE
+advertisements.
+
+### Configuration
+
+| Parameter | Value |
+|---|---|
+| Scan duration | 10 seconds |
+| Scan interval | 30,000 microseconds |
+| Scan window | 30,000 microseconds |
+| Scan mode | Passive |
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| BLE advertisements received | 289 |
+| Free heap after test | 426,704 bytes |
+| Bluetooth shutdown | Successful |
+
+Result: PASS.
+
+## T05 - Ruuvi RAWv2 Packet Detection
+
+### Objective
+
+Verify that Ruuvi RAWv2 advertisements can be identified
+among nearby Bluetooth LE advertisements.
+
+The test inspected manufacturer-specific advertisement
+data using the following identifiers:
+
+| Parameter | Value |
+|---|---|
+| Advertisement data type | 0xFF |
+| Ruuvi manufacturer ID | 0x0499 |
+| Data format | 5 |
+| Expected RAWv2 payload length | 24 bytes |
+| Scan duration | 30 seconds |
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| Total BLE advertisements | 1,004 |
+| Detected Ruuvi RAWv2 advertisements | 19 |
+| Detected payload length | 24 bytes |
+| Detected data format | 5 |
+| Latest received RSSI | -71 dBm |
+| Free heap after test | 425,952 bytes |
+
+Result: PASS.
+
+### Limitations
+
+This test verified packet detection only.
+
+Measurement decoding, sensor identity verification and
+MAC address filtering were not tested.
+
+The dedicated RuuviTag intended for this project had not
+yet been activated.
+
+The detected advertisements originated from an already
+active nearby Ruuvi-compatible device whose identity
+was not independently verified.
+
+No changes were made to the existing weather dashboard
+or its RuuviTag installation.
+
+## T06 - Display Software Initialization
+
+### Objective
+
+Verify that PicoGraphics can initialize the display
+configuration and allocate the RGB565 framebuffer.
+
+The physical display was not connected during this test.
+
+| Parameter | Result |
+|---|---|
+| Configured width | 320 pixels |
+| Configured height | 240 pixels |
+| Free heap before initialization | 426,624 bytes |
+| Free heap after initialization | 272,784 bytes |
+| Observed heap reduction | 153,840 bytes |
+| Theoretical RGB565 framebuffer | 153,600 bytes |
+
+The remaining heap was approximately 266.4 KiB.
+
+Result: PASS.
+
+This test did not verify physical display output.
+
+## T07 - Physical Display Operation
+
+### Objective
+
+Verify physical display operation after the GPIO header
+modifications.
+
+The display was connected to the Pico and the display
+initialization test was repeated.
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| Physical display output | Confirmed |
+| Display resolution | 320 x 240 |
+| Backlight setting | 50 percent |
+| Free heap before initialization | 426,624 bytes |
+| Free heap after initialization | 272,784 bytes |
+
+The display successfully rendered the diagnostic text:
+
+    Pico Weather Display
+    DISPLAY OK
+
+Result: PASS.
+
+## T08 - Standalone DHT22 Measurements
+
+### Objective
+
+Verify DHT22 operation through GP2 using the modified
+GPIO headers and the regulated 3.3 V power supply.
+
+### Configuration
+
+| Parameter | Value |
+|---|---|
+| Measurement count | 10 |
+| Measurement interval | 5 seconds |
+| Initial stabilization delay | 3 seconds |
+
+### Recorded Measurements
+
+| Sample | Temperature (C) | Humidity (% RH) |
+|---:|---:|---:|
+| 1 | 24.2 | 25.7 |
+| 2 | 24.3 | 25.4 |
+| 3 | 24.3 | 25.1 |
+| 4 | 24.3 | 24.9 |
+| 5 | 24.3 | 24.6 |
+| 6 | 24.3 | 24.5 |
+| 7 | 24.4 | 24.3 |
+| 8 | 24.3 | 24.2 |
+| 9 | 24.3 | 24.1 |
+| 10 | 24.4 | 23.9 |
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| Successful measurements | 10 |
+| Failed measurements | 0 |
+| Success rate | 100 percent |
+| Temperature range | 24.2 to 24.4 C |
+| Humidity range | 23.9 to 25.7 percent RH |
+| Final free heap | 425,792 bytes |
+
+Result: PASS.
+
+Measurement accuracy was not independently verified
+against a calibrated reference instrument.
+
+## T09 - DHT22 and Display Integration
+
+### Objective
+
+Verify simultaneous DHT22 measurements and display
+rendering.
+
+The diagnostic display included temperature, humidity,
+sensor status and test progress.
+
+### Recorded Measurement Ranges
+
+| Parameter | Observed range |
+|---|---|
+| Temperature | 24.2 to 24.3 C |
+| Relative humidity | 23.6 to 24.6 percent RH |
+
+Individual sample values have not been independently
+verified against the original test output.
+
+### Results
+
+| Parameter | Result |
+|---|---|
+| Successful measurements | 10 |
+| Failed measurements | 0 |
+| Success rate | 100 percent |
+| Initial free heap | 271,088 bytes |
+| Final free heap | 270,976 bytes |
+| Observed heap reduction | 112 bytes |
+
+Result: PASS.
+
+The diagnostic program completed successfully. Physical
+display output was confirmed separately in T07, but was
+not independently documented for this test.
+
+## T10 - Full System Integration
+
+### Objective
+
+Verify simultaneous operation of the following components:
+
+- DHT22 temperature and humidity measurements.
+- PicoGraphics display rendering.
+- Continuous passive Bluetooth LE scanning.
+- Bluetooth advertisement counting.
+- MicroPython heap monitoring.
+- Sensor error handling.
+- Diagnostic status display.
+
+### Configuration
+
+| Parameter | Value |
+|---|---|
+| Measurement count | 60 |
+| Measurement interval | 5 seconds |
+| Approximate test duration | 5 minutes |
+| Bluetooth scan mode | Continuous passive scanning |
+| Bluetooth scan interval | 30,000 microseconds |
+| Bluetooth scan window | 30,000 microseconds |
+| Garbage collection | Every measurement cycle |
+
+### Recorded Checkpoints
+
+| Sample | DHT22 OK | Errors | BLE packets | Free heap (bytes) |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 0 | 85 | 269,616 |
+| 10 | 10 | 0 | 1,365 | 269,616 |
+| 20 | 20 | 0 | 3,030 | 269,616 |
+| 30 | 27 | 3 | 4,845 | 269,552 |
+| 40 | 37 | 3 | 7,503 | 269,552 |
+| 50 | 47 | 3 | 10,125 | 269,552 |
+| 60 | 57 | 3 | 12,744 | 269,552 |
+
+### Final Results
+
+| Parameter | Result |
+|---|---|
+| Total measurement attempts | 60 |
+| Successful measurements | 57 |
+| Failed measurements | 3 |
+| Overall success rate | 95 percent |
+| BLE advertisements received | 12,744 |
+| Initial free heap | 269,744 bytes |
+| Minimum free heap | 269,552 bytes |
+| Final free heap | 269,680 bytes |
+| Maximum observed heap reduction | 192 bytes |
+| Final heap reduction | 64 bytes |
+| Bluetooth shutdown | Successful |
+| Software crash | None observed |
+
+Approximately 263 KiB of MicroPython heap remained
+available during simultaneous component operation.
+
+### Observed Error
+
+The following error occurred three times:
+
+    [Errno 110] ETIMEDOUT
+
+The operator accidentally disconnected the red DHT22
+power wire while adjusting the hardware.
+
+The wire was subsequently reconnected.
+
+Normal sensor measurements resumed without restarting
+the diagnostic program or the Pico.
+
+No additional DHT22 errors were reported after recovery.
+
+### Assessment
+
+The Pico successfully operated the display, DHT22 and
+Bluetooth LE receiver simultaneously.
+
+The original 60/60 successful measurement criterion
+was not met.
+
+The observed failures were attributed to the reported
+physical sensor power disconnection.
+
+Result: PARTIAL PASS.
+
+A repeat integration test with mechanically secured
+connections remains necessary.
+
+## T11 - Recovery from DHT22 Power Loss
+
+### Objective
+
+Evaluate system behavior during temporary loss of the
+DHT22 sensor.
+
+This test was not originally planned. It resulted from
+the accidental power disconnection during T10.
+
+### Observations
+
+| Parameter | Result |
+|---|---|
+| Sensor power interrupted | Yes |
+| Measurement errors detected | Yes |
+| Error counter updated | Yes |
+| Diagnostic program continued | Yes |
+| BLE scanning continued | Yes |
+| Sensor power restored | Yes |
+| Automatic measurement recovery | Yes |
+| Manual software restart required | No |
+| Pico reboot required | No |
+
+Result: PASS.
+
+This demonstrates basic recovery from a temporary
+DHT22 power interruption under the tested conditions.
+
+It does not establish recovery from every possible
+sensor or communication failure.
+
+## Memory Usage Analysis
+
+| Configuration | Free heap (bytes) |
+|---|---:|
+| Initial firmware verification | 426,880 |
+| Display initialized | 272,784 |
+| DHT22 standalone, final | 425,792 |
+| DHT22 and display, final | 270,976 |
+| Full integration, initial | 269,744 |
+| Full integration, minimum | 269,552 |
+| Full integration, final | 269,680 |
+
+The full integration test showed a maximum observed
+heap reduction of 192 bytes relative to its initial
+measurement.
+
+No progressive heap reduction was observed between
+checkpoints 30 and 60.
+
+The results indicate adequate heap capacity for
+continued application development.
+
+The short test duration does not establish the absence
+of long-term memory leaks.
+
+All memory figures refer to the MicroPython heap,
+not total unused physical SRAM.
+
+## Known Issues
+
+### DHT22 Power Connector
+
+The modified 3.3 V branch requires improved mechanical
+connector retention and electrical insulation.
+
+This issue must be addressed before final assembly.
+
+### Dedicated RuuviTag
+
+The dedicated outdoor sensor has not yet been activated.
+
+The complete RAWv2 decoding and sensor filtering
+implementation remains pending.
+
+### Measurement Accuracy
+
+Sensor readings have not been compared against
+calibrated reference instruments.
+
+### Power Consumption
+
+Actual current consumption has not yet been measured.
+
+The planned Apple 5 W USB adapter has not yet been
+validated with the complete application.
+
+## Planned Validation
+
+| ID | Planned test | Status |
+|---|---|---|
+| T12 | Repeat 60-cycle integration test | PASS - 60/60 successful |
+| T13 | Dedicated RuuviTag activation | Pending |
+| T14 | Ruuvi RAWv2 measurement decoding | Pending |
+| T15 | MAC address filtering | Pending |
+| T16 | Sensor freshness monitoring | Pending |
+| T17 | RuuviTag signal loss and recovery | Pending |
+| T18 | Automatic application startup | Pending |
+| T19 | Complete device power-cycle recovery | Pending |
+| T20 | Standalone USB power supply validation | Pending |
+| T21 | Display button and RGB LED operation | Pending |
+| T22 | Current consumption measurement | Pending |
+| T23 | 24-hour continuous operation | Pending |
+| T24 | Seven-day continuous operation | Pending |
+| T25 | Final mechanical assembly validation | Pending |
+
+Test durations and acceptance criteria will be refined
+during application development.
+
+## Reproducible Diagnostic Scripts
+
+Seven reusable diagnostic scripts are available in:
+
+    diagnostics/
+
+| Script | Validation status |
+|---|---|
+| firmware_check.py | PASS |
+| display_test.py | PASS |
+| dht22_test.py | PASS |
+| ble_scan.py | PASS |
+| ruuvi_scan.py | PASS |
+| dht22_display_test.py | PASS |
+| integration_test.py | PASS |
+
+All seven scripts have been executed successfully on the
+physical development hardware.
+
+The scripts allow hardware validation to be repeated
+independently of the production application.
+
+Execution instructions, acceptance criteria, recorded
+results and troubleshooting guidance are available in
+[Hardware Diagnostics](../diagnostics/README.md).
+
+Automated host-side software tests will be stored in:
+
+    tests/
+
+Hardware diagnostics and automated software tests
+will be maintained separately.
+
+## Conclusion
+
+Initial functional testing confirms that the Raspberry
+Pi Pico 2 WH can simultaneously operate the DHT22,
+Pimoroni display and Bluetooth LE receiver.
+
+The available MicroPython heap provides sufficient
+capacity for continued development of the planned
+weather display application.
+
+Basic DHT22 error handling and automatic recovery
+were demonstrated during the initial integration test.
+
+The subsequent diagnostic retest completed all 60 DHT22
+measurements successfully, with zero measurement errors.
+
+All seven reusable diagnostic scripts passed their
+respective functional validation tests.
+
+Long-term stability, dedicated RuuviTag integration,
+standalone power operation and final mechanical
+reliability remain to be validated.
+
+## Related Documentation
+
+- [Hardware](hardware.md)
+- [Wiring and GPIO connections](wiring.md)
+- [Installation and development environment](installation.md)
+
+---
+
+## Diagnostic Script Validation
+
+Following the initial exploratory hardware tests, seven reusable
+diagnostic scripts were created and validated on the physical
+development hardware.
+
+These validation runs supplement the earlier test results.
+The original observations and results are retained as part of
+the project development history.
+
+See [Hardware Diagnostics](../diagnostics/README.md) for execution
+instructions, acceptance criteria, and troubleshooting guidance.
+
+### Validation Environment
+
+| Component | Configuration |
+| --- | --- |
+| Microcontroller | Raspberry Pi Pico 2 WH |
+| Processor | RP2350 |
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Firmware build date | 2026-08-31 |
+| Display | Pimoroni Pico Display Pack 2.0 |
+| Display resolution | 320 x 240 |
+| Pixel format | RGB565 |
+| Display backlight | 50 percent |
+| External sensor | Grove DHT22 / AM2302 |
+| DHT22 data GPIO | GP2 |
+| Development host | Windows 11 |
+| Execution tool | mpremote 1.29.0 |
+| Serial port | COM3 |
+
+### Diagnostic Validation Summary
+
+| Diagnostic script | Recorded result | Status |
+| --- | --- | --- |
+| `firmware_check.py` | All six required modules imported | PASS |
+| `display_test.py` | Resolution, five colors and text verified | PASS |
+| `dht22_test.py` | 10 successful measurements, zero errors | PASS |
+| `ble_scan.py` | 379 BLE advertisements in 10 seconds | PASS |
+| `ruuvi_scan.py` | 20 RAWv2 advertisements in 30 seconds | PASS |
+| `dht22_display_test.py` | 10 successful measurements, physical display verified | PASS |
+| `integration_test.py` | 60 successful measurements, BLE and RAWv2 reception | PASS |
+
+All seven diagnostic scripts completed successfully.
+
+### Firmware and Runtime Verification
+
+The following required modules imported successfully:
+
+- bluetooth
+- picographics
+- dht
+- machine
+- gc
+- time
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Successful imports | 6 |
+| Failed imports | 0 |
+| Free heap | 425728 bytes |
+| Allocated heap | 6016 bytes |
+| Root filesystem entries | 0 |
+
+Result: PASS.
+
+### Display Verification
+
+The display successfully rendered red, green, blue, white and
+black test screens, followed by the final text-based test screen.
+
+Physical rendering was confirmed by the operator.
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Display width | 320 pixels |
+| Display height | 240 pixels |
+| Backlight | 50 percent |
+| Initial free heap | 425792 bytes |
+| Final free heap | 271920 bytes |
+| Observed heap reduction | 153872 bytes |
+| Theoretical framebuffer size | 153600 bytes |
+
+Result: PASS.
+
+### Standalone DHT22 Verification
+
+Ten measurements were performed using a five-second interval.
+
+| Measurement | Temperature (C) | Relative humidity (%) |
+| ---: | ---: | ---: |
+| 1 | 23.1 | 23.8 |
+| 2 | 23.6 | 22.4 |
+| 3 | 23.6 | 22.4 |
+| 4 | 23.6 | 22.5 |
+| 5 | 23.6 | 22.6 |
+| 6 | 23.6 | 22.6 |
+| 7 | 23.7 | 22.6 |
+| 8 | 23.6 | 22.5 |
+| 9 | 23.7 | 22.4 |
+| 10 | 23.6 | 22.4 |
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Successful measurements | 10 |
+| Failed measurements | 0 |
+| Success rate | 100 percent |
+| Initial free heap | 424144 bytes |
+| Minimum free heap | 424000 bytes |
+| Final free heap | 424000 bytes |
+| Observed heap reduction | 144 bytes |
+
+Result: PASS.
+
+### Bluetooth LE Verification
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Passive scan duration | 10 seconds |
+| Scan interval | 30000 microseconds |
+| Scan window | 30000 microseconds |
+| BLE advertisements received | 379 |
+| Minimum RSSI | -98 dBm |
+| Maximum RSSI | -51 dBm |
+| Initial free heap | 424976 bytes |
+| Free heap with BLE active | 424864 bytes |
+| Final free heap | 424912 bytes |
+| Observed heap reduction | 64 bytes |
+| Bluetooth active after cleanup | No |
+
+Bluetooth activation and scan completion were successful.
+
+Result: PASS.
+
+### Ruuvi RAWv2 Advertisement Verification
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Passive scan duration | 30 seconds |
+| Manufacturer identifier | 0x0499 |
+| Data format | 5 |
+| Payload length | 24 bytes |
+| Total BLE advertisements | 1141 |
+| Matching RAWv2 advertisements | 20 |
+| Latest Ruuvi RSSI | -88 dBm |
+| Minimum Ruuvi RSSI | -88 dBm |
+| Maximum Ruuvi RSSI | -75 dBm |
+| Initial free heap | 424288 bytes |
+| Final free heap | 424160 bytes |
+| Observed heap reduction | 128 bytes |
+| Bluetooth active after cleanup | No |
+
+The diagnostic confirmed reception and structural recognition
+of Ruuvi RAWv2 advertisements.
+
+The originating sensor identity was not independently verified.
+The dedicated RuuviTag intended for this project had not yet
+been activated.
+
+Result: PASS.
+
+### DHT22 and Display Integration Verification
+
+Ten measurements were performed while updating the physical
+display after every measurement.
+
+| Measurement | Temperature (C) | Relative humidity (%) |
+| ---: | ---: | ---: |
+| 1 | 23.7 | 22.3 |
+| 2 | 23.7 | 22.5 |
+| 3 | 23.7 | 22.4 |
+| 4 | 23.7 | 22.4 |
+| 5 | 23.7 | 22.3 |
+| 6 | 23.7 | 22.3 |
+| 7 | 23.7 | 22.4 |
+| 8 | 23.7 | 22.4 |
+| 9 | 23.7 | 22.3 |
+| 10 | 23.7 | 22.4 |
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Successful measurements | 10 |
+| Failed measurements | 0 |
+| Success rate | 100 percent |
+| Initial free heap | 268928 bytes |
+| Minimum free heap | 268768 bytes |
+| Final free heap | 268768 bytes |
+| Observed heap reduction | 160 bytes |
+
+Physical inspection confirmed correct rendering of temperature,
+humidity, sensor status, measurement counters and free heap.
+
+All displayed text fitted within the available screen area.
+
+<img src="images/dht22-display-test.jpg" width="600" alt="Completed DHT22 and display integration test">
+
+*Completed diagnostic test showing 10 successful measurements,
+zero errors, and 262 KiB of free heap.*
+
+Result: PASS.
+
+### Full System Integration Retest
+
+The full system integration diagnostic extended the earlier
+exploratory integration test with RAWv2 advertisement recognition
+and separate Ruuvi packet counters.
+
+The test combined:
+
+- DHT22 temperature and humidity measurements.
+- Physical display rendering.
+- Continuous passive BLE scanning.
+- Ruuvi RAWv2 advertisement recognition.
+- Measurement error handling.
+- Heap monitoring.
+- Bluetooth cleanup.
+
+Sixty measurement cycles were performed with a target interval
+of five seconds.
+
+#### Recorded Measurement Checkpoints
+
+| Cycle | DHT22 successful | Errors | BLE packets | RAWv2 packets | Free heap (B) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 0 | 69 | 1 | 267632 |
+| 10 | 10 | 0 | 982 | 34 | 267632 |
+| 20 | 20 | 0 | 2113 | 70 | 267632 |
+| 30 | 30 | 0 | 3265 | 106 | 267632 |
+| 40 | 40 | 0 | 3802 | 143 | 267632 |
+| 50 | 50 | 0 | 4813 | 176 | 267632 |
+| 60 | 60 | 0 | 5520 | 212 | 267632 |
+
+#### Final Results
+
+| Parameter | Recorded value |
+| --- | ---: |
+| Measurement phase duration | 300.0 seconds |
+| Successful DHT22 measurements | 60 |
+| Failed DHT22 measurements | 0 |
+| DHT22 success rate | 100 percent |
+| Total BLE advertisements | 5585 |
+| Ruuvi RAWv2 advertisements | 216 |
+| Latest Ruuvi RSSI | -73 dBm |
+| Initial free heap | 267760 bytes |
+| Minimum observed free heap | 267632 bytes |
+| Final free heap | 267712 bytes |
+| Maximum observed heap reduction | 128 bytes |
+| Final observed heap reduction | 48 bytes |
+| Bluetooth active after cleanup | No |
+
+The final packet counters include advertisements received outside
+the reported measurement checkpoints, before Bluetooth cleanup.
+
+The free heap remained at 267632 bytes at every reported
+measurement checkpoint.
+
+No DHT22 measurement errors or unhandled exceptions were observed
+during this validation run.
+
+<img src="images/system-integration-test.jpg" width="600" alt="Full system integration diagnostic running on the physical Pico weather display">
+
+*Full system integration test in progress at measurement cycle
+9 of 60. The photograph confirms simultaneous sensor measurements,
+display rendering, BLE reception and RAWv2 packet recognition.*
+
+Result: PASS.
+
+### Comparison with the Initial Integration Test
+
+| Parameter | Initial exploratory test | Diagnostic retest |
+| --- | ---: | ---: |
+| Measurement cycles | 60 | 60 |
+| Successful DHT22 measurements | 57 | 60 |
+| Failed DHT22 measurements | 3 | 0 |
+| DHT22 success rate | 95 percent | 100 percent |
+| BLE advertisements | 12744 | 5585 |
+| RAWv2 packet recognition | Not implemented | 216 packets |
+| Maximum observed heap reduction | 192 B | 128 B |
+| Final observed heap reduction | 64 B | 48 B |
+
+The three DHT22 errors in the initial test coincided with an
+accidental disconnection of the sensor power lead.
+
+The sensor recovered after reconnection without restarting the
+entire system.
+
+The diagnostic retest achieved the original target of 60
+successful measurements without errors.
+
+BLE packet counts depend on the surrounding radio environment
+and are not directly comparable as performance benchmarks.
+
+The successful retest does not independently establish permanent
+mechanical connector retention.
+
+### Heap Memory Summary
+
+| Diagnostic | Initial free heap (B) | Final free heap (B) | Reduction (B) |
+| --- | ---: | ---: | ---: |
+| Firmware | Not recorded | 425728 | Not applicable |
+| Display | 425792 | 271920 | 153872 |
+| DHT22 | 424144 | 424000 | 144 |
+| BLE | 424976 | 424912 | 64 |
+| Ruuvi RAWv2 | 424288 | 424160 | 128 |
+| DHT22 and display | 268928 | 268768 | 160 |
+| Full integration | 267760 | 267712 | 48 |
+
+Approximately 261 KiB of MicroPython heap remained available
+after the full integration diagnostic.
+
+Initial heap measurements were taken at different initialization
+stages depending on the diagnostic script.
+
+These observations do not represent total physical SRAM usage
+or complete native driver memory consumption.
+
+Short-duration heap stability does not establish the absence
+of long-term memory leaks.
+
+### Validation Conclusion
+
+All seven reusable diagnostic scripts passed their respective
+hardware validation tests.
+
+The results establish preliminary functional compatibility
+between the Pico 2 WH, Pico Display Pack 2.0, Grove DHT22
+sensor and passive BLE reception.
+
+The successful integration retest satisfies the earlier
+60-cycle functional test target.
+
+The following areas remain outside the scope of this validation:
+
+- Dedicated RuuviTag activation and identification.
+- RAWv2 measurement decoding.
+- Configured sensor MAC filtering.
+- Sensor freshness and stale-data handling.
+- Production application implementation.
+- Automatic startup and power-cycle recovery.
+- Long-term stability.
+- Calibrated measurement accuracy.
+- Power consumption measurements.
+- Button and RGB status LED validation.
+- Permanent mechanical connector retention.
+
+No production application was installed on the Pico during
+these diagnostic validation runs.

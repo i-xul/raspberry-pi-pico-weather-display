@@ -17,10 +17,20 @@ Bluetooth LE sensor, and a Pimoroni Pico Display Pack 2.0.
 
 ## Project Status
 
-**Under active development.**
+**Under active development - hardware validation completed.**
 
-Initial hardware validation has been completed. Application
-development and long-term reliability testing are pending.
+Preliminary hardware validation and short-duration integration
+testing have been completed successfully.
+
+All seven reusable hardware diagnostic scripts have passed
+their respective functional validation tests.
+
+Production application development, dedicated RuuviTag
+integration and long-term reliability testing are pending.
+
+<img src="docs/images/pico-weather-display-assembly.jpg" width="600" alt="Raspberry Pi Pico weather display prototype with external Grove DHT22 sensor">
+
+*Physical weather display prototype.*
 
 ## Hardware
 
@@ -38,35 +48,90 @@ development and long-term reliability testing are pending.
 
 ## Hardware Validation
 
+All seven reusable diagnostic scripts have been validated
+on the physical development hardware.
+
 | Test | Result |
 |---|---|
-| MicroPython firmware | Passed |
-| USB programming interface | Passed |
-| Bluetooth LE initialization | Passed |
-| Bluetooth LE advertisement reception | Passed |
-| Ruuvi RAWv2 packet detection | Passed |
-| Physical display operation | Passed |
-| DHT22 measurements | 10/10 successful |
+| MicroPython firmware and USB interface | PASS |
+| Required runtime module imports | 6/6 successful |
+| Physical display operation | PASS |
+| Standalone DHT22 measurements | 10/10 successful |
+| Passive BLE scanning | 379 advertisements in 10 seconds |
+| Ruuvi RAWv2 detection | 20 matching advertisements in 30 seconds |
 | DHT22 and display integration | 10/10 successful |
-| Full system integration | 57/60 successful DHT22 readings |
-| Sensor failure recovery | Passed |
+| Initial full system integration | 57/60 successful - PARTIAL PASS |
+| Sensor failure recovery | PASS |
+| Full system integration retest | 60/60 successful - PASS |
 
-During the full system integration test, the DHT22 power
+### Full System Integration Retest
+
+| Parameter | Recorded result |
+|---|---:|
+| Measurement phase duration | 300.0 seconds |
+| Successful DHT22 measurements | 60/60 |
+| Failed DHT22 measurements | 0 |
+| DHT22 success rate | 100 percent |
+| BLE advertisements received | 5,585 |
+| Ruuvi RAWv2 advertisements detected | 216 |
+| Initial free heap | 267,760 bytes |
+| Minimum observed free heap | 267,632 bytes |
+| Final free heap | 267,712 bytes |
+| Maximum observed heap reduction | 128 bytes |
+| Final observed heap reduction | 48 bytes |
+
+Approximately 261 KiB of MicroPython heap remained available
+after the full integration retest.
+
+The free heap remained stable at every reported measurement
+checkpoint during the five-minute measurement phase.
+
+<img src="docs/images/system-integration-test.jpg" width="600" alt="Physical weather display during simultaneous DHT22 measurements and Bluetooth reception">
+
+*Full system integration test in progress at cycle 9 of 60.*
+
+### Initial Integration Test and Recovery
+
+During the initial integration test, the DHT22 power
 connection was accidentally disconnected, causing three
-measurement timeouts. Normal operation resumed automatically
-after reconnecting the power supply.
+measurement timeouts.
 
-The system received 12,744 BLE advertisements during the
-integration test without a software crash.
+Normal operation resumed automatically after reconnecting
+the sensor power lead.
 
-Approximately 263 KiB of MicroPython heap memory remained
-available with the display, DHT22 and Bluetooth LE initialized.
+The initial test received 12,744 BLE advertisements
+without a software crash.
 
-The original 60/60 integration test acceptance criterion was
-not met due to the accidental power disconnection.
+The subsequent integration retest achieved the original
+acceptance criterion of 60 successful DHT22 measurements
+without errors.
 
-The dedicated RuuviTag intended for this project has not yet
-been activated.
+Both test runs are retained in the testing documentation.
+
+### Validation Limitations
+
+The current results establish preliminary hardware
+functionality and short-duration integration behavior.
+
+Long-term stability, calibrated measurement accuracy,
+power consumption and permanent connector retention
+have not yet been established.
+
+Ruuvi RAWv2 advertisement detection has been validated,
+but measurement decoding and sensor-specific MAC address
+filtering have not yet been implemented in the production
+application.
+
+The dedicated RuuviTag intended for this project has not
+yet been activated.
+
+See [Hardware Validation and Testing](docs/testing.md)
+for detailed measurements, historical results and the
+remaining validation plan.
+
+See [Hardware Diagnostics](diagnostics/README.md)
+for reproducible diagnostic procedures.
+
 
 ## Planned Features
 
@@ -105,6 +170,18 @@ servers, network infrastructure and Venus OS installations.
 | docs/ | Technical documentation |
 | docs/images/ | Hardware photographs and diagrams |
 | tools/ | Development and deployment utilities |
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [Architecture](docs/architecture.md) | Proposed application architecture, data flow and runtime behavior |
+| [Hardware](docs/hardware.md) | Components, hardware modifications and memory observations |
+| [Wiring](docs/wiring.md) | GPIO allocation, electrical connections and wiring photographs |
+| [Installation](docs/installation.md) | Development environment, firmware and device setup |
+| [Testing](docs/testing.md) | Hardware validation, recorded results and future test plan |
+| [Hardware Diagnostics](diagnostics/README.md) | Reusable diagnostic scripts, execution instructions and troubleshooting |
+| [Changelog](CHANGELOG.md) | Project development history |
 
 ## Development Environment
 
