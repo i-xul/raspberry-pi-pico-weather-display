@@ -17,13 +17,17 @@ Bluetooth LE sensor, and a Pimoroni Pico Display Pack 2.0.
 
 ## Project Status
 
-**Under active development - hardware validation completed.**
+**Under active development - hardware validation and RAWv2 decoder completed.**
 
 Preliminary hardware validation and short-duration integration
 testing have been completed successfully.
 
 All seven reusable hardware diagnostic scripts have passed
 their respective functional validation tests.
+
+The Ruuvi RAWv2 decoder has been implemented and validated
+on both desktop Python and MicroPython. A dedicated decoder
+diagnostic script has also passed validation on the Pico.
 
 Production application development, dedicated RuuviTag
 integration and long-term reliability testing are pending.
@@ -117,10 +121,12 @@ Long-term stability, calibrated measurement accuracy,
 power consumption and permanent connector retention
 have not yet been established.
 
-Ruuvi RAWv2 advertisement detection has been validated,
-but measurement decoding and sensor-specific MAC address
-filtering have not yet been implemented in the production
-application.
+Ruuvi RAWv2 advertisement detection and independent
+payload decoding have been validated.
+
+Live BLE measurement decoding, sensor-specific MAC address
+filtering and integration into the production application
+remain pending.
 
 The dedicated RuuviTag intended for this project has not
 yet been activated.
@@ -132,6 +138,83 @@ remaining validation plan.
 See [Hardware Diagnostics](diagnostics/README.md)
 for reproducible diagnostic procedures.
 
+
+## RAWv2 Decoder Validation
+
+The hardware-independent RAWv2 decoder is implemented in
+`src/ruuvi_decoder.py`.
+
+The decoder was adapted from the related Raspberry Pi Zero
+weather dashboard project with the original project owner's
+permission and verified for MicroPython compatibility.
+
+Supported measurements and metadata include:
+
+- Temperature and relative humidity.
+- Atmospheric pressure.
+- Battery voltage and transmit power.
+- Three-axis acceleration.
+- Movement counter.
+- Measurement sequence number.
+- Embedded MAC address.
+
+The decoder handles malformed payloads, unsupported data
+formats and unavailable measurement values according to
+the RAWv2 protocol specification.
+
+### Software Test Results
+
+| Parameter | Recorded result |
+|---|---:|
+| Desktop Python version | 3.13.16 |
+| MicroPython version | v1.29.0-2 |
+| Windows unit tests | 15/15 passed |
+| Pico functional tests | 15/15 passed |
+| Failed functional tests | 0 |
+| Repeated payload decodes | 1,000 |
+| Repeated decoding test duration | 1,678 ms |
+| Observed decoder import heap reduction | 1,760 bytes |
+| Initial free heap during repeated decoding | 412,464 bytes |
+| Minimum sampled free heap | 412,464 bytes |
+| Final free heap | 412,464 bytes |
+| Maximum sampled heap reduction | 0 bytes |
+| Persistent Pico filesystem entries after testing | 0 |
+
+All reported heap checkpoints during the repeated decoding
+test remained unchanged.
+
+The recorded execution time includes test assertions,
+garbage collection and diagnostic output. It is not an
+isolated decoder performance benchmark.
+
+The heap measurements do not establish peak allocation
+requirements or the absence of long-term memory leaks.
+
+### Reproducing the Decoder Tests
+
+Run the desktop unit tests from the repository root:
+
+~~~powershell
+python -m unittest discover -s tests -p "test_ruuvi_decoder.py" -v
+~~~
+
+Run the MicroPython decoder diagnostic:
+
+~~~powershell
+python -m mpremote connect COM3 mount src run diagnostics/ruuvi_decoder_test.py
+~~~
+
+The mount-based diagnostic loads the decoder from the
+development computer without installing persistent
+application files on the Pico.
+
+No active RuuviTag is required for these decoder tests.
+
+See the [official Ruuvi RAWv2 specification](https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2)
+for the protocol definition and official test vectors.
+
+Live sensor reception and decoding will be validated
+separately after dedicated RuuviTag activation.
 
 ## Planned Features
 
@@ -166,7 +249,7 @@ servers, network infrastructure and Venus OS installations.
 |---|---|
 | src/ | MicroPython application source code |
 | tests/ | Automated software tests |
-| diagnostics/ | Hardware validation and diagnostic scripts |
+| diagnostics/ | Hardware and MicroPython runtime diagnostic scripts |
 | docs/ | Technical documentation |
 | docs/images/ | Hardware photographs and diagrams |
 | tools/ | Development and deployment utilities |
@@ -175,11 +258,11 @@ servers, network infrastructure and Venus OS installations.
 
 | Document | Description |
 |---|---|
-| [Architecture](docs/architecture.md) | Proposed application architecture, data flow and runtime behavior |
+| [Architecture](docs/architecture.md) | Application architecture, implemented modules, data flow and planned runtime behavior |
 | [Hardware](docs/hardware.md) | Components, hardware modifications and memory observations |
 | [Wiring](docs/wiring.md) | GPIO allocation, electrical connections and wiring photographs |
 | [Installation](docs/installation.md) | Development environment, firmware and device setup |
-| [Testing](docs/testing.md) | Hardware validation, recorded results and future test plan |
+| [Testing](docs/testing.md) | Hardware and software validation, recorded results and future test plan |
 | [Hardware Diagnostics](diagnostics/README.md) | Reusable diagnostic scripts, execution instructions and troubleshooting |
 | [Changelog](CHANGELOG.md) | Project development history |
 
@@ -196,13 +279,24 @@ servers, network infrastructure and Venus OS installations.
 
 ## Related Project
 
-The RuuviTag decoding and sensor freshness monitoring concepts
-are based on experience gained from the following project:
+The RAWv2 decoder and its original unit tests were adapted
+from the following project:
 
 https://github.com/i-xul/raspberry-pi-zero-weather-dashboard
 
-This project is a separate, standalone implementation targeting
-the Raspberry Pi Pico platform.
+Source provenance is documented in the adapted Python files.
+The original project owner authorized reuse under the MIT
+license for this implementation.
+
+The decoder has been adapted for MicroPython compatibility
+and independently validated on the Pico platform.
+
+Sensor validation and freshness monitoring concepts also
+draw on experience gained from the related project.
+
+This project remains a separate, standalone implementation
+targeting the Raspberry Pi Pico platform. It does not depend
+on the existing weather dashboard or its services.
 
 ## License
 

@@ -12,7 +12,9 @@ place locally on the Raspberry Pi Pico 2 WH.
 The system does not require an external server, network
 connection or external application during normal operation.
 
-This document describes the planned software architecture.
+This document describes the software architecture,
+including implemented components and planned application
+functionality.
 Individual hardware components have been validated, but
 the complete production application is not yet implemented.
 
@@ -63,7 +65,7 @@ flowchart TD
     MAIN --> DISPLAY
 ~~~
 
-## Planned Source Code Structure
+## Application Source Code Structure
 
 | File | Responsibility |
 |---|---|
@@ -74,7 +76,7 @@ flowchart TD
 | src/config_example.py | Public configuration example |
 | src/dht22_sensor.py | Indoor sensor acquisition |
 | src/ble_receiver.py | Bluetooth LE advertisement reception |
-| src/ruuvi_decoder.py | RAWv2 payload decoding |
+| src/ruuvi_decoder.py | RAWv2 payload decoding (implemented and validated) |
 | src/validation.py | Measurement validation |
 | src/sensor_state.py | Latest valid measurements and timestamps |
 | src/freshness.py | Measurement freshness classification |
@@ -224,10 +226,10 @@ place outside the Bluetooth callback.
 
 ## Ruuvi RAWv2 Decoder
 
-The RAWv2 decoder will convert binary manufacturer
+The implemented RAWv2 decoder converts binary manufacturer
 payloads into structured measurement values.
 
-Supported fields are planned to include:
+Supported fields include:
 
 - Temperature.
 - Relative humidity.
@@ -610,7 +612,7 @@ be tested on the physical Pico.
 | Stage | Implementation |
 |---|---|
 | 1 | Preserve hardware diagnostics |
-| 2 | Implement RAWv2 decoder and automated tests |
+| 2 | Implement RAWv2 decoder and automated tests (completed) |
 | 3 | Implement measurement validation |
 | 4 | Activate dedicated RuuviTag |
 | 5 | Implement Bluetooth receiver and filtering |
@@ -634,3 +636,233 @@ hardware test results and software dependencies.
 - [Wiring and GPIO connections](wiring.md)
 - [Installation and development environment](installation.md)
 - [Hardware validation and testing](testing.md)
+
+## Implemented RAWv2 Decoder
+
+### Implementation Status
+
+The hardware-independent RAWv2 decoder is implemented
+and functionally validated.
+
+| Component | Status |
+|---|---|
+| RAWv2 binary payload decoder | Implemented and validated |
+| Desktop Python unit tests | Implemented and passed |
+| MicroPython decoder diagnostic | Implemented and passed |
+| Live BLE receiver integration | Pending |
+| Sensor-specific MAC filtering | Pending |
+| Physical measurement validation | Pending |
+| Measurement sequence handling | Pending |
+| Sensor freshness monitoring | Pending |
+
+### Module Interface
+
+Source file:
+
+[src/ruuvi_decoder.py](../src/ruuvi_decoder.py)
+
+Public decoder function:
+
+~~~python
+decode_rawv2(payload)
+~~~
+
+The function accepts a bytes object containing the
+24-byte Ruuvi Data Format 5 payload.
+
+The Bluetooth manufacturer identifier is not part
+of the decoder input.
+
+The decoder exposes the following protocol constants:
+
+| Constant | Value |
+|---|---:|
+| MANUFACTURER_ID | 0x0499 |
+| DATA_FORMAT | 5 |
+| PAYLOAD_LENGTH | 24 |
+
+### Binary Payload Structure
+
+| Byte offset | Length | Field |
+|---|---:|---|
+| 0 | 1 | Data format |
+| 1-2 | 2 | Temperature |
+| 3-4 | 2 | Relative humidity |
+| 5-6 | 2 | Atmospheric pressure |
+| 7-8 | 2 | X-axis acceleration |
+| 9-10 | 2 | Y-axis acceleration |
+| 11-12 | 2 | Z-axis acceleration |
+| 13-14 | 2 | Battery voltage and transmit power |
+| 15 | 1 | Movement counter |
+| 16-17 | 2 | Measurement sequence number |
+| 18-23 | 6 | Embedded MAC address |
+
+The numeric fields are unpacked using the big-endian
+struct format:
+
+~~~python
+struct.unpack_from(">hHHhhhHBH", payload, 1)
+~~~
+
+### Decoded Data Contract
+
+The decoder returns a dictionary containing 12 fields.
+
+| Field | Type | Unit or representation |
+|---|---|---|
+| data_format | int | RAWv2 format identifier |
+| temperature | float or None | Degrees Celsius |
+| humidity | float or None | Percent relative humidity |
+| pressure | float or None | hPa |
+| acceleration_x_mg | int or None | mg |
+| acceleration_y_mg | int or None | mg |
+| acceleration_z_mg | int or None | mg |
+| battery_voltage_mv | int or None | mV |
+| tx_power_dbm | int or None | dBm |
+| movement_counter | int or None | Counter |
+| measurement_sequence | int or None | Sequence number |
+| mac_address | str or None | Uppercase colon-separated hexadecimal |
+
+Protocol-defined unavailable measurement values
+are represented by None.
+
+The data format field remains an integer.
+
+### Error Handling
+
+| Condition | Decoder behavior |
+|---|---|
+| Input is not a bytes object | Raises TypeError |
+| Payload length is not 24 bytes | Raises ValueError |
+| Data format is not 5 | Raises ValueError |
+| Protocol-defined unavailable value | Returns None for the affected field |
+| Representable but physically invalid measurement | Decodes the protocol value |
+
+Physical measurement validation is intentionally
+outside the decoder's responsibility.
+
+### Module Responsibilities
+
+The decoder is responsible for:
+
+- Payload type and length validation.
+- RAWv2 data format validation.
+- Binary field extraction.
+- Signed and unsigned integer interpretation.
+- Protocol-defined unit conversions.
+- Unavailable-value handling.
+- Embedded MAC address formatting.
+
+The decoder is not responsible for:
+
+- Bluetooth scanning or advertisement parsing.
+- Manufacturer identifier filtering.
+- Configured sensor MAC address filtering.
+- Physical measurement range validation.
+- Duplicate sequence number handling.
+- Sensor freshness monitoring.
+- Display rendering.
+- Network communication.
+- Persistent storage.
+
+### Planned Application Integration
+
+~~~mermaid
+flowchart TD
+    A["BLE advertisement"] --> B["BLE receiver"]
+    B --> C["Manufacturer and payload filtering"]
+    C --> D["RAWv2 decoder - implemented"]
+    D --> E["Sensor identity verification"]
+    E --> F["Physical measurement validation"]
+    F --> G["Sequence and freshness handling"]
+    G --> H["Sensor state"]
+    H --> I["Display rendering"]
+~~~
+
+The diagram represents the planned production data
+flow. Only the independent RAWv2 decoder has been
+implemented and validated as an application module.
+
+The earlier hardware diagnostics established BLE
+advertisement detection and display operation
+independently of this application architecture.
+
+Decoding is intended to occur outside the BLE IRQ
+callback. The receiver must retain a safe copy of
+the required advertisement data before processing.
+
+The decoder itself does not maintain persistent
+sensor state.
+
+### Source Reuse and MicroPython Compatibility
+
+The decoder and original desktop unit tests were
+adapted from:
+
+https://github.com/i-xul/raspberry-pi-zero-weather-dashboard
+
+The original project owner authorized reuse under
+the MIT license for this implementation.
+
+Original source paths and Git blob identifiers
+are recorded in the adapted Python files.
+
+MicroPython compatibility changes:
+
+- Removed the desktop typing dependency.
+- Removed decoder function type annotations.
+- Replaced the keyword offset argument of
+  struct.unpack_from with a positional argument.
+
+The original decoding formulas, returned fields
+and unavailable-value handling were retained.
+
+The decoder requires only the struct module and
+standard Python language functionality.
+
+Protocol specification:
+
+https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2
+
+### Recorded Validation Results
+
+| Parameter | Result |
+|---|---:|
+| Desktop Python unit tests | 15/15 passed |
+| MicroPython functional tests | 15/15 passed |
+| Repeated MicroPython decodes | 1000/1000 |
+| Repeated decoding test duration | 1678 ms |
+| Observed decoder import heap reduction | 1760 bytes |
+| Initial free heap during repeated decoding | 412464 bytes |
+| Minimum sampled free heap | 412464 bytes |
+| Final free heap | 412464 bytes |
+| Maximum sampled heap reduction | 0 bytes |
+
+The recorded execution time includes test assertions,
+garbage collection and diagnostic output.
+
+The import heap observation was recorded in the
+temporary mount-based diagnostic environment.
+
+The repeated decoding test demonstrated unchanged
+post-collection heap checkpoints during the test.
+
+These observations do not establish peak allocation
+requirements, production runtime performance or
+long-term memory leak absence.
+
+Detailed test results and reproducible commands
+are documented in:
+
+- [Hardware and Software Validation](testing.md)
+- [MicroPython Decoder Diagnostic](../diagnostics/ruuvi_decoder_test.py)
+- [Desktop Unit Tests](../tests/test_ruuvi_decoder.py)
+
+### Remaining Integration Work
+
+The next implementation stages will establish live
+RAWv2 payload reception, dedicated sensor identity
+verification and measurement validation.
+
+The decoder will remain independent of Bluetooth,
+display, sensor state and freshness implementations.

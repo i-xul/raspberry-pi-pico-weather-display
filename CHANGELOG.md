@@ -28,6 +28,23 @@ All notable changes to this project will be documented in this file.
 - Six photographs documenting hardware modifications,
   prototype assembly and physical display validation.
 - Manufacturer schematic reference for the Pico Display Pack 2.0.
+- Hardware-independent Ruuvi RAWv2 decoder:
+  - src/ruuvi_decoder.py
+  - Support for all 12 decoded fields, including the data format.
+  - Payload type, length and data format validation.
+  - Handling of unavailable RAWv2 measurement values.
+- Automated desktop Python unit tests:
+  - tests/test_ruuvi_decoder.py
+  - 15 functional test cases.
+- MicroPython decoder diagnostic:
+  - diagnostics/ruuvi_decoder_test.py
+  - 15 functional test cases.
+  - 1,000 repeated payload decodes.
+  - Floating-point tolerance checks.
+  - Heap monitoring and execution time measurement.
+- Source provenance and original Git blob references for reused code.
+- Official RAWv2 protocol and test vector references.
+- Reproducible mount-based MicroPython decoder testing.
 
 ### Hardware
 
@@ -79,6 +96,42 @@ All notable changes to this project will be documented in this file.
 - The original 60-cycle integration acceptance criterion was met
   during the successful retest.
 
+### RAWv2 Decoder Validation
+
+- Desktop Python 3.13.16:
+  - Decoder and unit test syntax validation passed.
+  - All 15 unit tests passed.
+  - All 15 regression tests passed after adding source references.
+- Pimoroni MicroPython 3.4.0, MicroPython v1.29.0-2:
+  - RAWv2 struct size: 17 bytes, excluding format and MAC fields.
+  - Positional struct.unpack_from offset verified.
+  - All 15 functional tests passed.
+  - Zero failed functional tests.
+  - Floating-point tolerance: 0.00005.
+  - 1,000 repeated payload decodes completed successfully.
+  - Repeated decoding test duration: 1,678 ms.
+  - Free heap before decoder import: 415,312 bytes.
+  - Free heap after decoder import: 413,552 bytes.
+  - Observed import heap reduction: 1,760 bytes.
+  - Initial free heap during repeated decoding: 412,464 bytes.
+  - Minimum sampled free heap: 412,464 bytes.
+  - Final free heap: 412,464 bytes.
+  - Maximum sampled heap reduction: 0 bytes.
+  - Final heap reduction: 0 bytes.
+- All sampled heap checkpoints remained unchanged during
+  the repeated decoding test.
+- Temporary source directory mounting with mpremote verified.
+- Pico root filesystem remained empty after testing.
+
+The recorded execution time includes test assertions,
+garbage collection and diagnostic output.
+
+The heap observations do not establish peak allocation
+requirements or long-term memory leak absence.
+
+Live BLE measurement decoding and dedicated sensor
+identification remain pending.
+
 ### Changed
 
 - Updated the project README with the latest validation results,
@@ -89,6 +142,17 @@ All notable changes to this project will be documented in this file.
 - Removed unnecessary placeholder files from populated directories.
 - Removed camera-specific and potentially identifying metadata
   from all six project photographs while preserving orientation.
+- Adapted the RAWv2 decoder and its original unit tests from
+  the Raspberry Pi Zero weather dashboard project with the
+  original project owner's permission under the MIT license.
+- Removed desktop-only typing dependencies from the decoder.
+- Adapted struct.unpack_from to use a positional offset for
+  MicroPython compatibility.
+- Retained the original RAWv2 decoding behavior and test coverage.
+- Removed placeholder files from the populated src and tests
+  directories.
+- Updated the README with decoder implementation details,
+  software validation results and reproducible test commands.
 
 ### Known Issues
 
@@ -97,7 +161,7 @@ All notable changes to this project will be documented in this file.
 
 ### Pending
 
-- RuuviTag RAWv2 decoder implementation and automated tests.
+- Live RuuviTag RAWv2 measurement decoding and BLE integration.
 - Dedicated RuuviTag activation and MAC filtering.
 - Sensor measurement validation and freshness monitoring.
 - Production application development.

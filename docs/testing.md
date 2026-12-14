@@ -1,4 +1,4 @@
-# Hardware Validation and Testing
+# Hardware and Software Validation and Testing
 
 ## Overview
 
@@ -10,6 +10,10 @@ and Bluetooth LE receiver simultaneously.
 
 Testing was performed incrementally before developing
 the persistent weather display application.
+
+Subsequent software validation established independent
+RAWv2 decoder compatibility with both desktop Python
+and MicroPython on the Pico 2 WH.
 
 ## Test Environment
 
@@ -517,7 +521,7 @@ validated with the complete application.
 |---|---|---|
 | T12 | Repeat 60-cycle integration test | PASS - 60/60 successful |
 | T13 | Dedicated RuuviTag activation | Pending |
-| T14 | Ruuvi RAWv2 measurement decoding | Pending |
+| T14 | Ruuvi RAWv2 measurement decoding | PARTIAL PASS - independent decoder validated; live decoding pending |
 | T15 | MAC address filtering | Pending |
 | T16 | Sensor freshness monitoring | Pending |
 | T17 | RuuviTag signal loss and recovery | Pending |
@@ -945,3 +949,291 @@ The following areas remain outside the scope of this validation:
 
 No production application was installed on the Pico during
 these diagnostic validation runs.
+
+## RAWv2 Decoder Software Validation
+
+### Objective
+
+Verify that the hardware-independent RAWv2 decoder
+preserves the original decoding behavior and operates
+correctly under MicroPython on the Raspberry Pi Pico 2 WH.
+
+The decoder and original unit tests were adapted from
+the related Raspberry Pi Zero weather dashboard project
+with the original project owner's permission.
+
+### Source Files
+
+| File | Purpose |
+|---|---|
+| [ruuvi_decoder.py](../src/ruuvi_decoder.py) | Hardware-independent RAWv2 decoder |
+| [test_ruuvi_decoder.py](../tests/test_ruuvi_decoder.py) | Desktop Python unit tests |
+| [ruuvi_decoder_test.py](../diagnostics/ruuvi_decoder_test.py) | MicroPython functional and repeated decoding tests |
+
+The MicroPython adaptation removed the desktop typing
+dependency and function type annotations, and changed
+the struct.unpack_from offset to a positional argument.
+
+The original decoding formulas, unavailable-value
+handling and 12 returned data fields were retained.
+
+### Test Environment
+
+| Component | Configuration |
+|---|---|
+| Development computer | Windows 11 |
+| Desktop Python | 3.13.16 |
+| Microcontroller | Raspberry Pi Pico 2 WH |
+| Processor | RP2350 |
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Programming utility | mpremote 1.29.0 |
+| USB serial port | COM3 |
+| Decoder source access | Temporary mpremote mount |
+| BLE initialization | Not required |
+| Display initialization | Not required |
+| DHT22 initialization | Not required |
+| Active RuuviTag | Not required |
+
+### Test Data and References
+
+The tests use official RAWv2 protocol test vectors,
+an anonymized measurement from the related weather
+dashboard project, and deliberately modified payloads.
+
+Protocol specification and official test vectors:
+
+https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2
+
+The official vectors are based on:
+
+https://github.com/ttu/ruuvitag-sensor/tree/master/tests
+
+Original project:
+
+https://github.com/i-xul/raspberry-pi-zero-weather-dashboard
+
+Source provenance and original Git blob identifiers
+are recorded in the adapted Python source files.
+
+### Desktop Python Validation
+
+Run the following command from the repository root:
+
+~~~powershell
+python -m unittest discover -s tests -p "test_ruuvi_decoder.py" -v
+~~~
+
+Both the decoder and unit test files passed Python
+syntax validation.
+
+All 15 original unit tests passed.
+
+| Parameter | Recorded result |
+|---|---:|
+| Python version | 3.13.16 |
+| Executed unit tests | 15 |
+| Passed unit tests | 15 |
+| Failed unit tests | 0 |
+| Reported execution time | 0.001 seconds |
+| Regression tests after source reference updates | 15/15 passed |
+
+Result: PASS.
+
+### MicroPython Pre-flight Validation
+
+Before executing the decoder diagnostic, the Pico
+firmware, USB communication, filesystem and binary
+unpacking compatibility were verified.
+
+| Parameter | Recorded result |
+|---|---:|
+| Free heap | 427040 bytes |
+| Allocated heap | 4704 bytes |
+| Root filesystem entries | 0 |
+| RAWv2 numeric struct size | 17 bytes |
+| Positional offset test result | 4860 |
+
+The complete RAWv2 payload consists of a one-byte
+data format identifier, 17 bytes of numeric fields
+and a six-byte embedded MAC address.
+
+Result: PASS.
+
+### MicroPython Functional Validation
+
+The diagnostic was executed using the following command
+from the repository root:
+
+~~~powershell
+python -m mpremote connect COM3 mount src run diagnostics/ruuvi_decoder_test.py
+~~~
+
+The local src directory was temporarily mounted at
+/remote on the Pico.
+
+The diagnostic imported the actual application decoder
+rather than maintaining a separate decoder implementation.
+
+All 15 functional test cases were executed on both
+desktop Python and MicroPython.
+
+| Test case | Desktop Python | MicroPython |
+|---|---|---|
+| Protocol constants | PASS | PASS |
+| Valid payload | PASS | PASS |
+| Maximum encoded values | PASS | PASS |
+| Minimum encoded values | PASS | PASS |
+| Unavailable measurement values | PASS | PASS |
+| Anonymized balcony measurement | PASS | PASS |
+| Negative temperature | PASS | PASS |
+| Unavailable temperature only | PASS | PASS |
+| Unavailable battery voltage only | PASS | PASS |
+| Unavailable transmit power only | PASS | PASS |
+| Empty payload | PASS | PASS |
+| Short payload | PASS | PASS |
+| Long payload | PASS | PASS |
+| Unsupported data format | PASS | PASS |
+| Invalid payload types | PASS | PASS |
+
+MicroPython floating-point comparisons used an absolute
+tolerance of 0.00005 in the corresponding field units.
+
+Integer fields and MAC address strings were compared
+against their expected values.
+
+Protocol boundary tests verify binary decoding behavior.
+They do not establish that all representable values
+are physically valid sensor measurements.
+
+Physical measurement validation remains a separate
+application responsibility.
+
+Result: PASS.
+
+### Decoder Import Heap Observation
+
+| Parameter | Recorded result |
+|---|---:|
+| Free heap before decoder import | 415312 bytes |
+| Free heap after decoder import | 413552 bytes |
+| Observed import heap reduction | 1760 bytes |
+
+Garbage collection was performed before both measurements.
+
+The observed difference was measured in the mount-based
+diagnostic environment and may include import-related
+runtime allocations.
+
+It is not an isolated measurement of the decoder's
+complete memory requirements.
+
+### Repeated Decoding Validation
+
+The diagnostic decoded the same valid RAWv2 payload
+1000 times.
+
+Each iteration verified the decoded temperature and
+measurement sequence number.
+
+Garbage collection and free heap measurements were
+performed at intervals of 100 decodes.
+
+#### Recorded Heap Checkpoints
+
+| Completed decodes | Free heap (B) |
+|---:|---:|
+| 0 | 412464 |
+| 100 | 412464 |
+| 200 | 412464 |
+| 300 | 412464 |
+| 400 | 412464 |
+| 500 | 412464 |
+| 600 | 412464 |
+| 700 | 412464 |
+| 800 | 412464 |
+| 900 | 412464 |
+| 1000 | 412464 |
+
+#### Final Results
+
+| Parameter | Recorded result |
+|---|---:|
+| Completed decodes | 1000 |
+| Failed iterations | 0 |
+| Total execution time | 1678 ms |
+| Initial free heap | 412464 bytes |
+| Minimum sampled free heap | 412464 bytes |
+| Final free heap | 412464 bytes |
+| Maximum sampled heap reduction | 0 bytes |
+| Final heap reduction | 0 bytes |
+
+All recorded heap checkpoints remained unchanged.
+
+The average elapsed test time per iteration was
+approximately 1.678 milliseconds.
+
+The execution time includes decoder execution,
+test assertions, garbage collection and diagnostic
+output. It is not an isolated decoder benchmark.
+
+The heap measurements were sampled after garbage
+collection and do not represent transient peak
+memory allocation.
+
+No progressive retained heap reduction was observed
+during this specific repeated decoding test.
+
+The test does not establish the absence of long-term
+memory leaks or memory fragmentation under production
+application workloads.
+
+Result: PASS.
+
+### Filesystem Verification
+
+After completing the diagnostic, the Pico root
+filesystem was inspected using:
+
+~~~powershell
+python -m mpremote connect COM3 exec "import os; print('Filesystem:', os.listdir()); assert not os.listdir(), 'Unexpected persistent files'"
+~~~
+
+The recorded filesystem result was an empty list.
+
+No persistent application files were installed during
+the decoder diagnostic.
+
+Result: PASS.
+
+### T14 Acceptance Status
+
+The independent RAWv2 decoder has passed functional
+validation on both supported Python environments.
+
+Completed validation:
+
+- Desktop Python syntax validation.
+- All 15 desktop Python unit tests.
+- MicroPython binary unpacking compatibility.
+- All 15 MicroPython functional tests.
+- All 1000 repeated payload decodes.
+- Sampled heap stability during repeated decoding.
+- Temporary source mounting and filesystem verification.
+
+Remaining validation:
+
+- Dedicated RuuviTag activation and identification.
+- Live RAWv2 payload extraction from BLE advertisements.
+- Live measurement decoding using the application decoder.
+- Configured sensor MAC address filtering.
+- Physical measurement range validation.
+- Duplicate measurement sequence handling.
+- Sensor freshness monitoring.
+- Integration with the display and DHT22 measurements.
+- Long-term production runtime stability.
+
+T14 result: PARTIAL PASS.
+
+Independent decoder validation is complete. Live BLE
+measurement decoding remains pending.

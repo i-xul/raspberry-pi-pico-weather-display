@@ -1,4 +1,4 @@
-# Hardware Diagnostics
+# Hardware and Software Diagnostics
 
 This directory contains standalone diagnostic scripts for validating the
 Raspberry Pi Pico 2 W weather display hardware and MicroPython runtime.
@@ -34,6 +34,7 @@ See [Installation](../docs/installation.md),
 | `ruuvi_scan.py` | Ruuvi RAWv2 advertisement detection | 30 seconds |
 | `dht22_display_test.py` | Simultaneous sensor measurements and display rendering | 50 seconds |
 | `integration_test.py` | Concurrent DHT22, display, BLE and RAWv2 detection | 5 minutes |
+| `ruuvi_decoder_test.py` | RAWv2 functional validation and repeated decoding with heap monitoring | A few seconds |
 
 ## Connecting the Device
 
@@ -244,7 +245,7 @@ Heap observations are recorded for comparison between test runs.
 
 ## Recorded Validation Results
 
-All seven diagnostic scripts were successfully executed on the
+All seven hardware diagnostic scripts were successfully executed on the
 physical development hardware.
 
 | Diagnostic | Recorded result | Status |
@@ -300,6 +301,13 @@ the complete physical SRAM or native driver memory consumption.
 
 The free heap remained at 267632 bytes at every reported
 measurement checkpoint.
+
+The additional RAWv2 software diagnostic has also passed
+all 15 functional tests and 1000 repeated payload decodes.
+
+Its execution method and recorded results are documented
+in the [RAWv2 Decoder Diagnostic](#rawv2-decoder-diagnostic)
+section below.
 
 ## Runtime Behavior
 
@@ -357,3 +365,200 @@ has not yet been activated.
 
 See [Testing](../docs/testing.md) for the broader validation plan
 and historical test results.
+
+## RAWv2 Decoder Diagnostic
+
+Script:
+
+[ruuvi_decoder_test.py](ruuvi_decoder_test.py)
+
+### Purpose
+
+Validate the actual application RAWv2 decoder under
+MicroPython on the Raspberry Pi Pico 2 WH.
+
+Unlike the earlier hardware diagnostics, this script
+focuses on software compatibility, protocol decoding,
+functional correctness and sampled heap stability.
+
+The diagnostic imports the application decoder from:
+
+[../src/ruuvi_decoder.py](../src/ruuvi_decoder.py)
+
+It does not maintain a separate decoder implementation.
+
+### Requirements
+
+- Raspberry Pi Pico 2 WH.
+- Compatible Pimoroni MicroPython firmware.
+- USB connection to the development computer.
+- Python and mpremote installed on the development computer.
+- Local project repository containing the decoder source.
+
+The display, DHT22 sensor and active RuuviTag are not
+required for this diagnostic.
+
+Bluetooth scanning and display rendering are not
+initialized during the test.
+
+### Execution
+
+Run the following command from the repository root:
+
+~~~powershell
+python -m mpremote connect COM3 mount src run diagnostics/ruuvi_decoder_test.py
+~~~
+
+Replace COM3 with the appropriate serial port if required.
+
+The mpremote mount operation temporarily exposes the
+local src directory at /remote on the Pico.
+
+This allows the diagnostic to import the actual decoder
+without installing persistent application files.
+
+### Functional Test Coverage
+
+The diagnostic executes 15 functional test cases:
+
+1. Protocol constants.
+2. Valid RAWv2 payload.
+3. Maximum encoded values.
+4. Minimum encoded values.
+5. Unavailable measurement values.
+6. Anonymized balcony measurement.
+7. Negative temperature.
+8. Unavailable temperature only.
+9. Unavailable battery voltage only.
+10. Unavailable transmit power only.
+11. Empty payload.
+12. Short payload.
+13. Long payload.
+14. Unsupported data format.
+15. Invalid payload types.
+
+Floating-point comparisons use an absolute tolerance
+of 0.00005 in the corresponding field units.
+
+Integer fields and MAC address strings are compared
+against their expected values.
+
+### Repeated Decoding Test
+
+After successful functional validation, the diagnostic
+decodes a valid RAWv2 payload 1000 times.
+
+The decoded temperature and measurement sequence number
+are checked during every iteration.
+
+Garbage collection and free heap measurements are
+performed at intervals of 100 decodes.
+
+The diagnostic reports:
+
+- Free heap before and after decoder import.
+- Functional test pass and failure counts.
+- Completed repeated decoding iterations.
+- Total repeated decoding test duration.
+- Initial, minimum sampled and final free heap.
+- Maximum sampled and final heap reduction.
+
+### Acceptance Criteria
+
+Functional acceptance requires:
+
+- All 15 functional test cases pass.
+- No failed functional tests.
+- All 1000 repeated decoding iterations complete.
+- No unexpected exceptions.
+- All repeated decoding assertions pass.
+
+Heap measurements are evaluated separately.
+
+The diagnostic reports sampled heap behavior but does
+not enforce a numerical heap reduction threshold.
+
+### Recorded Validation Results
+
+| Parameter | Recorded result |
+|---|---:|
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Functional tests passed | 15/15 |
+| Functional tests failed | 0 |
+| Repeated decodes | 1000/1000 |
+| Repeated decoding test duration | 1678 ms |
+| Free heap before decoder import | 415312 bytes |
+| Free heap after decoder import | 413552 bytes |
+| Observed import heap reduction | 1760 bytes |
+| Initial free heap during repeated decoding | 412464 bytes |
+| Minimum sampled free heap | 412464 bytes |
+| Final free heap | 412464 bytes |
+| Maximum sampled heap reduction | 0 bytes |
+| Final heap reduction | 0 bytes |
+| Persistent filesystem entries after testing | 0 |
+| Result | PASS |
+
+All recorded heap checkpoints remained unchanged
+during the repeated decoding test.
+
+### Filesystem Verification
+
+After completing the diagnostic, verify that no
+persistent application files were installed:
+
+~~~powershell
+python -m mpremote connect COM3 exec "import os; print('Filesystem:', os.listdir()); assert not os.listdir(), 'Unexpected persistent files'"
+~~~
+
+Expected result on the empty development Pico:
+
+~~~text
+Filesystem: []
+~~~
+
+This verification assumes an initially empty Pico
+filesystem. It is not intended for a Pico with an
+existing installed application.
+
+### Interpretation and Limitations
+
+The execution time includes decoder execution,
+test assertions, garbage collection and diagnostic
+output.
+
+The import heap observation may include allocations
+associated with the mount-based runtime environment.
+
+Heap measurements are sampled after garbage collection
+and do not represent transient peak allocation.
+
+The recorded results establish functional decoder
+compatibility and sampled heap stability during
+this specific test.
+
+They do not establish long-term memory leak absence,
+live BLE reception reliability or complete production
+application stability.
+
+### Related Desktop Unit Tests
+
+The corresponding desktop Python unit tests are
+available at:
+
+[../tests/test_ruuvi_decoder.py](../tests/test_ruuvi_decoder.py)
+
+Execute them from the repository root:
+
+~~~powershell
+python -m unittest discover -s tests -p "test_ruuvi_decoder.py" -v
+~~~
+
+Recorded result: 15/15 passed.
+
+### References
+
+- [Official Ruuvi RAWv2 specification and test vectors](https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2)
+- [Original weather dashboard project](https://github.com/i-xul/raspberry-pi-zero-weather-dashboard)
+- [Hardware and software validation](../docs/testing.md)
+- [Application architecture](../docs/architecture.md)
