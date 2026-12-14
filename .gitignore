@@ -1,0 +1,42 @@
+# Python and MicroPython
+__pycache__/
+*.py[cod]
+*.mpy
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+secrets.py
+config_local.py
+
+# Firmware and build artifacts
+*.uf2
+build/
+dist/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Test coverage
+.coverage
+htmlcov/
+
+# Editor settings
+.vscode/
+.history/
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
