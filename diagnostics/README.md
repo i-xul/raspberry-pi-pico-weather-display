@@ -1,11 +1,21 @@
 # Hardware and Software Diagnostics
 
 This directory contains standalone diagnostic scripts for validating the
-Raspberry Pi Pico 2 W weather display hardware and MicroPython runtime.
+Raspberry Pi Pico 2 W weather display hardware, MicroPython runtime
+and application software components.
 
 The scripts are intended for development, hardware verification,
 troubleshooting, and regression testing. They are not part of the
 production application.
+
+The repository contains seven hardware diagnostic scripts and
+one independent RAWv2 decoder diagnostic.
+
+Additional targeted BLE reception and live decoding tests were
+performed using temporary development scripts on 2026-12-15.
+
+Their results are documented separately from the reusable
+diagnostic script inventory.
 
 ## Requirements
 
@@ -243,10 +253,44 @@ Heap observations are recorded for comparison between test runs.
 
 *Full system integration test in progress at measurement cycle 9 of 60.*
 
+### 8. RAWv2 Decoder Software Validation
+
+~~~powershell
+python -m mpremote connect COM3 mount src run diagnostics/ruuvi_decoder_test.py
+~~~
+
+Checks:
+
+- Compatibility of the application decoder with MicroPython.
+- Fifteen functional protocol decoding test cases.
+- Unavailable measurement sentinel handling.
+- Invalid payload and input type handling.
+- One thousand repeated payload decodes.
+- Sampled heap behavior.
+- Execution without persistent application installation.
+
+Acceptance criteria:
+
+- All 15 functional test cases pass.
+- All 1000 repeated decoding iterations complete.
+- All repeated decoding assertions pass.
+- No unexpected exceptions.
+
+Heap observations are evaluated separately.
+
+See [RAWv2 Decoder Diagnostic](#rawv2-decoder-diagnostic)
+for detailed execution instructions and recorded results.
+
 ## Recorded Validation Results
 
 All seven hardware diagnostic scripts were successfully executed on the
 physical development hardware.
+
+The independent RAWv2 decoder diagnostic was subsequently executed
+successfully on the same development platform.
+
+All eight reusable diagnostic scripts have therefore passed their
+respective functional validation.
 
 | Diagnostic | Recorded result | Status |
 | --- | --- | --- |
@@ -257,6 +301,7 @@ physical development hardware.
 | Ruuvi RAWv2 | 20 matching advertisements in 30 seconds | PASS |
 | DHT22 and display | 10 of 10 successful measurements, display verified | PASS |
 | Full integration | 60 of 60 successful measurements, 5585 BLE advertisements and 216 RAWv2 advertisements | PASS |
+| RAWv2 decoder | 15 of 15 functional tests and 1000 of 1000 repeated decodes | PASS |
 
 ### Recorded Heap Observations
 
@@ -314,6 +359,12 @@ section below.
 The scripts are executed using mpremote run and are not installed
 as persistent application files on the Pico.
 
+The RAWv2 decoder diagnostic additionally uses mpremote mount
+to access the application decoder from the development computer.
+
+The temporary live decoding tests used the same mount-based
+approach without installing persistent application files.
+
 A power cycle does not automatically restart these diagnostics.
 
 The display is not initialized by the firmware, standalone DHT22,
@@ -342,26 +393,44 @@ connection is required during diagnostic execution.
 
 ## Limitations
 
-These diagnostics establish preliminary hardware functionality
-and short-duration integration behavior.
+The reusable diagnostics establish preliminary hardware functionality,
+short-duration integration behavior and independent RAWv2 decoder
+functionality.
 
-They do not establish:
+The original hardware scanning diagnostics detect RAWv2 advertisement
+structure without decoding measurements or filtering a configured
+sensor identity.
+
+Independent decoder functionality is validated separately by
+ruuvi_decoder_test.py.
+
+The dedicated RuuviTag was activated on 2026-12-15.
+
+Additional temporary tests subsequently demonstrated live RAWv2
+decoding, target sensor identity filtering and duplicate sequence
+detection.
+
+See [Preliminary Live RuuviTag Diagnostics](#preliminary-live-ruuvitag-diagnostics)
+for the scope and limitations of these additional tests.
+
+The completed diagnostics do not establish:
 
 - Long-term stability.
 - Calibrated sensor accuracy.
-- Complete Ruuvi RAWv2 decoding.
-- Dedicated RuuviTag identity or MAC filtering.
+- Production BLE receiver reliability.
+- Lossless packet transfer between callback and application.
+- Outdoor reception range.
+- Complete production measurement sequence handling.
 - Sensor freshness and stale-data handling.
 - Automatic production application startup.
 - Power consumption.
+- Display inactivity power saving.
+- Button-triggered display wake-up.
 - Button or RGB status LED functionality.
 - Final enclosure suitability.
 
 BLE advertisement counts represent received packets, not unique
 devices or unique sensor measurements.
-
-The dedicated RuuviTag intended for the production application
-has not yet been activated.
 
 See [Testing](../docs/testing.md) for the broader validation plan
 and historical test results.
@@ -541,6 +610,13 @@ They do not establish long-term memory leak absence,
 live BLE reception reliability or complete production
 application stability.
 
+The independent decoder diagnostic does not receive
+live Bluetooth advertisements.
+
+Preliminary live reception was validated separately
+using temporary development scripts, as documented in
+[Preliminary Live RuuviTag Diagnostics](#preliminary-live-ruuvitag-diagnostics).
+
 ### Related Desktop Unit Tests
 
 The corresponding desktop Python unit tests are
@@ -562,3 +638,192 @@ Recorded result: 15/15 passed.
 - [Original weather dashboard project](https://github.com/i-xul/raspberry-pi-zero-weather-dashboard)
 - [Hardware and software validation](../docs/testing.md)
 - [Application architecture](../docs/architecture.md)
+
+## Preliminary Live RuuviTag Diagnostics
+
+Validation date: 2026-12-15.
+
+The dedicated RuuviTag intended for the outdoor sensor
+was activated and named Pico Outdoor in Ruuvi Station.
+
+During these tests, the sensor was located indoors
+near the Pico.
+
+Three temporary diagnostic runs were performed:
+
+1. A 30-second targeted BLE reception test.
+2. A 60-second live RAWv2 decoding test.
+3. A second 60-second live RAWv2 decoding test.
+
+These temporary scripts are not part of the reusable
+diagnostic script inventory.
+
+### Live Diagnostic Method
+
+The temporary diagnostics used:
+
+- Passive Bluetooth LE scanning.
+- A scan interval and window of 30 milliseconds.
+- Ruuvi manufacturer identifier 0x0499.
+- RAWv2 data format 5.
+- RAWv2 payload length of 24 bytes.
+- Configured target BLE address filtering.
+- Embedded RAWv2 MAC address verification.
+
+The two live decoding tests additionally used:
+
+- The implemented application RAWv2 decoder.
+- An owned copy of the accepted payload.
+- Single pending-packet storage.
+- Measurement decoding outside the BLE callback.
+- Duplicate detection using measurement sequence numbers.
+- Periodic garbage collection and heap monitoring.
+
+The actual dedicated sensor MAC address is intentionally
+excluded from public documentation.
+
+### Recorded Live Diagnostic Results
+
+| Parameter | Targeted scan | Live test 1 | Live test 2 |
+|---|---:|---:|---:|
+| Configured scan duration (s) | 30 | 60 | 60 |
+| BLE advertisements received | 1229 | 2670 | 2604 |
+| Ruuvi RAWv2 advertisements | 40 | 78 | 118 |
+| Target advertisements | 23 | 37 | 80 |
+| Other Ruuvi advertisements | 17 | 41 | 38 |
+| Successfully decoded packets | Not applicable | 37 | 80 |
+| New measurements | Not applicable | 22 | 24 |
+| Duplicate measurements | Not applicable | 15 | 56 |
+| Reported decoding errors | Not applicable | 0 | 0 |
+| Reported target address mismatches | 0 | 0 | 0 |
+| Reported pending-packet overwrites | Not applicable | 0 | 0 |
+| Scan completed | Yes | Yes | Yes |
+| Bluetooth active after cleanup | No | No | No |
+
+Across the two live decoding tests:
+
+- 117 target packets were successfully decoded.
+- 46 measurements were classified as new.
+- 71 measurements were classified as duplicates.
+- 79 advertisements from other Ruuvi sensors were excluded.
+- No decoding errors were reported.
+- No unavailable measurement sequence numbers were reported.
+
+New measurement sequence numbers were contiguous
+within each individual live decoding test.
+
+The two tests were separate observation periods.
+
+Their results do not establish uninterrupted reception
+between the test runs.
+
+### Live Diagnostic Heap Observations
+
+| Parameter | Targeted scan | Live test 1 | Live test 2 |
+|---|---:|---:|---:|
+| Initial free heap (B) | 424096 | 415312 | 415312 |
+| Minimum sampled free heap (B) | Not recorded | 414912 | 414912 |
+| Final free heap (B) | 424048 | 415008 | 415008 |
+| Maximum sampled reduction (B) | Not recorded | 400 | 400 |
+| Final heap reduction (B) | 48 | 304 | 304 |
+
+Both live decoding tests produced identical recorded
+heap observations.
+
+The display framebuffer and DHT22 acquisition were
+not initialized during these tests.
+
+The recorded heap values therefore do not represent
+the memory footprint of the complete production application.
+
+### Ruuvi Station Comparison
+
+Measurements received by the Pico were compared with
+Ruuvi Station observations during the second live test.
+
+The comparison supported the plausibility and consistency
+of the decoded temperature, humidity, pressure and
+additional RAWv2 fields.
+
+The available observations do not establish an exact
+packet-by-packet comparison for every displayed field.
+
+RSSI values may differ between independent receivers.
+
+The comparison does not establish calibrated measurement
+accuracy.
+
+### Runtime Cleanup
+
+All three temporary diagnostic runs completed successfully.
+
+After testing:
+
+- Bluetooth was inactive.
+- The Pico root filesystem remained empty.
+- No persistent application files were installed.
+- Temporary development scripts were removed.
+- The reusable diagnostic scripts remained unchanged.
+
+### Live Diagnostic Limitations
+
+These tests establish preliminary live reception,
+target sensor filtering and functional RAWv2 decoding.
+
+They do not establish:
+
+- Long-term reception reliability.
+- Outdoor reception range.
+- Complete malformed advertisement handling.
+- Safe packet ownership transfer under all callback interleavings.
+- Lossless packet reception or processing.
+- Production sequence wraparound and restart handling.
+- Complete measurement validation and freshness monitoring.
+- Concurrent live decoding, DHT22 acquisition and display rendering.
+
+The temporary single pending-packet implementation may
+lose a packet if a callback updates the pending value
+between application-side retrieval and clearing.
+
+Zero reported overwrites must not be interpreted as
+proof of lossless packet handling.
+
+The production receiver requires a separately designed
+and validated packet transfer mechanism.
+
+### Live Diagnostic Conclusion
+
+| Validation area | Result |
+|---|---|
+| Dedicated RuuviTag activation and identification | PASS |
+| Preliminary targeted BLE reception | PASS |
+| Preliminary live RAWv2 decoding | PASS |
+| Preliminary sensor identity filtering | PASS |
+| Preliminary duplicate sequence detection | PASS |
+| Runtime cleanup | PASS |
+| Production BLE receiver | Pending |
+| Long-term and outdoor reception validation | Pending |
+
+Detailed test results are maintained in
+[Live RuuviTag Validation](../docs/testing.md#live-ruuvitag-validation).
+
+Production receiver requirements are documented in
+[Application Architecture](../docs/architecture.md).
+
+## Planned Display Power-Saving Diagnostics
+
+Future diagnostics must verify the five-minute display
+inactivity timeout and wake-up using any of the four
+physical buttons: A, B, X and Y.
+
+The planned functionality must preserve continuous
+BLE reception, DHT22 acquisition and sensor freshness
+evaluation while the display is blanked.
+
+Physical current consumption measurements will be
+required to quantify the power-saving benefit.
+
+These diagnostics have not yet been implemented or executed.
+
+See [Planned Display Power-Saving Validation](../docs/testing.md#planned-display-power-saving-validation)
+for acceptance tests T26, T27 and T28.

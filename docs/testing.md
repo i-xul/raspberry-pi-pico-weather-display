@@ -15,6 +15,11 @@ Subsequent software validation established independent
 RAWv2 decoder compatibility with both desktop Python
 and MicroPython on the Pico 2 WH.
 
+On 2026-12-15, the dedicated RuuviTag was activated
+and preliminary live BLE reception, RAWv2 decoding,
+sensor identity filtering and duplicate detection
+were successfully validated.
+
 ## Test Environment
 
 | Component | Configuration |
@@ -34,7 +39,7 @@ and MicroPython on the Pico 2 WH.
 | USB serial port | COM3 |
 | Power source | Development computer USB |
 
-All tests were executed using temporary MicroPython code.
+All initial hardware tests were executed using temporary MicroPython code.
 
 No persistent application was installed on the Pico.
 
@@ -54,6 +59,9 @@ No persistent application was installed on the Pico.
 | T10 | Full system integration | PARTIAL PASS |
 | T11 | Recovery from DHT22 power loss | PASS |
 | T12 | Repeat 60-cycle integration test | PASS |
+| T13 | Dedicated RuuviTag activation | PASS |
+| T14 | Ruuvi RAWv2 measurement decoding | PASS - preliminary live validation |
+| T15 | MAC address filtering | PASS - preliminary live validation |
 
 The initial full system integration test (T10) did not meet
 the original 60/60 successful DHT22 measurement criterion
@@ -498,10 +506,16 @@ This issue must be addressed before final assembly.
 
 ### Dedicated RuuviTag
 
-The dedicated outdoor sensor has not yet been activated.
+The dedicated outdoor sensor was activated on 2026-12-15
+and named Pico Outdoor in Ruuvi Station.
 
-The complete RAWv2 decoding and sensor filtering
-implementation remains pending.
+Preliminary live RAWv2 decoding and sensor-specific
+filtering have passed validation.
+
+Production BLE receiver implementation, local sensor
+configuration, packet ownership management, signal
+loss recovery and outdoor reception testing remain
+pending.
 
 ### Measurement Accuracy
 
@@ -520,9 +534,9 @@ validated with the complete application.
 | ID | Planned test | Status |
 |---|---|---|
 | T12 | Repeat 60-cycle integration test | PASS - 60/60 successful |
-| T13 | Dedicated RuuviTag activation | Pending |
-| T14 | Ruuvi RAWv2 measurement decoding | PARTIAL PASS - independent decoder validated; live decoding pending |
-| T15 | MAC address filtering | Pending |
+| T13 | Dedicated RuuviTag activation | PASS |
+| T14 | Ruuvi RAWv2 measurement decoding | PASS - preliminary live validation |
+| T15 | MAC address filtering | PASS - preliminary live validation |
 | T16 | Sensor freshness monitoring | Pending |
 | T17 | RuuviTag signal loss and recovery | Pending |
 | T18 | Automatic application startup | Pending |
@@ -533,13 +547,16 @@ validated with the complete application.
 | T23 | 24-hour continuous operation | Pending |
 | T24 | Seven-day continuous operation | Pending |
 | T25 | Final mechanical assembly validation | Pending |
+| T26 | Display inactivity timeout | Pending |
+| T27 | Display wake-up using all four buttons | Pending |
+| T28 | Sensor acquisition during display blanking | Pending |
 
 Test durations and acceptance criteria will be refined
 during application development.
 
 ## Reproducible Diagnostic Scripts
 
-Seven reusable diagnostic scripts are available in:
+Eight reusable diagnostic scripts are available in:
 
     diagnostics/
 
@@ -552,18 +569,21 @@ Seven reusable diagnostic scripts are available in:
 | ruuvi_scan.py | PASS |
 | dht22_display_test.py | PASS |
 | integration_test.py | PASS |
+| ruuvi_decoder_test.py | PASS |
 
-All seven scripts have been executed successfully on the
-physical development hardware.
+All seven hardware diagnostic scripts and the additional
+RAWv2 decoder diagnostic have been executed successfully
+on the physical development hardware.
 
-The scripts allow hardware validation to be repeated
-independently of the production application.
+The scripts allow hardware and independent decoder
+validation to be repeated without installing the
+production application.
 
 Execution instructions, acceptance criteria, recorded
 results and troubleshooting guidance are available in
 [Hardware Diagnostics](../diagnostics/README.md).
 
-Automated host-side software tests will be stored in:
+Automated host-side software tests are stored in:
 
     tests/
 
@@ -586,12 +606,17 @@ were demonstrated during the initial integration test.
 The subsequent diagnostic retest completed all 60 DHT22
 measurements successfully, with zero measurement errors.
 
-All seven reusable diagnostic scripts passed their
-respective functional validation tests.
+All seven reusable hardware diagnostic scripts and
+the independent RAWv2 decoder diagnostic passed
+their respective functional validation tests.
 
-Long-term stability, dedicated RuuviTag integration,
-standalone power operation and final mechanical
-reliability remain to be validated.
+Dedicated RuuviTag activation, live RAWv2 decoding
+and sensor-specific filtering have subsequently
+passed preliminary validation.
+
+Production receiver integration, long-term stability,
+standalone power operation, display power saving and
+final mechanical reliability remain to be validated.
 
 ## Related Documentation
 
@@ -1221,19 +1246,439 @@ Completed validation:
 - Sampled heap stability during repeated decoding.
 - Temporary source mounting and filesystem verification.
 
-Remaining validation:
+Subsequent preliminary live validation:
 
 - Dedicated RuuviTag activation and identification.
 - Live RAWv2 payload extraction from BLE advertisements.
 - Live measurement decoding using the application decoder.
-- Configured sensor MAC address filtering.
+- Sensor-specific MAC address filtering.
+- Duplicate measurement sequence detection.
+
+Remaining production validation:
+
+- Production BLE receiver implementation.
+- Local sensor configuration and packet ownership.
 - Physical measurement range validation.
-- Duplicate measurement sequence handling.
+- Production duplicate measurement handling.
 - Sensor freshness monitoring.
 - Integration with the display and DHT22 measurements.
 - Long-term production runtime stability.
 
-T14 result: PARTIAL PASS.
+T14 result: PASS for independent decoder and preliminary
+live measurement decoding validation.
 
-Independent decoder validation is complete. Live BLE
-measurement decoding remains pending.
+See [Live RuuviTag Validation](#live-ruuvitag-validation)
+for the subsequent live test results.
+
+## Live RuuviTag Validation
+
+Validation date: 2026-12-15.
+
+### Objectives
+
+- Activate and identify the dedicated RuuviTag.
+- Confirm reception of live RAWv2 advertisements.
+- Verify the BLE address and embedded RAWv2 MAC address.
+- Decode live measurements using the application decoder.
+- Reject advertisements from other Ruuvi sensors.
+- Identify duplicate measurement sequence numbers.
+- Observe heap usage and packet buffering behavior.
+- Compare decoded measurements with Ruuvi Station.
+- Verify Bluetooth cleanup and filesystem integrity.
+
+### Test Environment
+
+| Component | Configuration |
+|---|---|
+| Microcontroller | Raspberry Pi Pico 2 WH |
+| Processor | RP2350 |
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Development host | Windows 11 |
+| Programming utility | mpremote 1.29.0 |
+| Serial port | COM3 |
+| Dedicated sensor name | Pico Outdoor |
+| Sensor location during testing | Indoors near the Pico |
+| Sensor application | Ruuvi Station |
+| BLE scan mode | Passive |
+| Test implementation | Temporary development scripts |
+
+The sensor was intentionally placed near the Pico
+during validation. Its intended outdoor installation
+location was not used for these tests.
+
+The physical sensor MAC address is excluded from
+the public documentation and repository.
+
+The existing weather dashboard and its dedicated
+RuuviTag installation were not modified.
+
+### Connection Pre-flight
+
+Before the live tests, USB communication, firmware
+operation, Bluetooth availability and filesystem
+state were verified.
+
+| Parameter | Recorded result |
+|---|---:|
+| Initial free heap | 427040 bytes |
+| Bluetooth module import | PASS |
+| Root filesystem entries | 0 |
+
+Result: PASS.
+
+### T13 - Dedicated RuuviTag Activation
+
+The dedicated RuuviTag was activated and identified
+in the Ruuvi Station application.
+
+The sensor was named Pico Outdoor to distinguish
+it from the existing weather dashboard sensor.
+
+Acceptance criteria:
+
+- Sensor is active and visible in Ruuvi Station.
+- Live sensor advertisements are received by the Pico.
+- The configured sensor identity matches the received
+  BLE address and embedded RAWv2 MAC address.
+
+All criteria were satisfied during the preliminary
+activation and targeted reception tests.
+
+Result: PASS.
+
+### Targeted BLE Reception Test
+
+A temporary MicroPython script performed a 30-second
+passive BLE scan.
+
+The script inspected advertisement data structures
+and checked the following protocol identifiers:
+
+| Parameter | Value |
+|---|---|
+| Manufacturer-specific advertisement type | 0xFF |
+| Ruuvi manufacturer identifier | 0x0499 |
+| Data format | 5 |
+| Manufacturer-specific AD structure length field | 27 bytes |
+| RAWv2 payload length | 24 bytes |
+| Scan interval | 30000 microseconds |
+| Scan window | 30000 microseconds |
+| Scan duration | 30000 milliseconds |
+
+The target sensor was identified using its configured
+six-byte MAC address.
+
+The embedded MAC address was checked before accepting
+the payload. The BLE address was also required to match
+the configured target address.
+
+The scan completion state was captured before explicit
+Bluetooth cleanup.
+
+#### Recorded Results
+
+| Parameter | Recorded result |
+|---|---:|
+| Normal scan completion | Yes |
+| Total BLE advertisements | 1229 |
+| Ruuvi RAWv2 advertisements | 40 |
+| Target RAWv2 advertisements | 23 |
+| Other Ruuvi advertisements | 17 |
+| Target address mismatches | 0 |
+| Manufacturer identifier | 0x0499 |
+| Payload length | 24 bytes |
+| Data format | 5 |
+| BLE address match | Yes |
+| Embedded MAC match | Yes |
+| Latest target RSSI | -53 dBm |
+| Minimum target RSSI | -76 dBm |
+| Maximum target RSSI | -53 dBm |
+| Initial free heap | 424096 bytes |
+| Final free heap | 424048 bytes |
+| Observed heap reduction | 48 bytes |
+| Bluetooth active after cleanup | No |
+| Root filesystem entries | 0 |
+
+All 40 recognized RAWv2 advertisements were accounted
+for by the target and other-sensor counters.
+
+The target sensor was successfully distinguished
+from other nearby Ruuvi devices.
+
+Result: PASS.
+
+### T14 - Live RAWv2 Measurement Decoding
+
+Two separate 60-second live decoding tests were
+performed using temporary development scripts.
+
+The application decoder was used to convert received
+RAWv2 payloads into measurement values.
+
+These tests supplement the independent desktop
+Python and MicroPython decoder validation.
+
+#### Recorded Packet Results
+
+| Parameter | Test 1 | Test 2 |
+|---|---:|---:|
+| Duration | 60 seconds | 60 seconds |
+| Total BLE advertisements | 2670 | 2604 |
+| Ruuvi RAWv2 advertisements | 78 | 118 |
+| Target RAWv2 advertisements | 37 | 80 |
+| Other Ruuvi advertisements | 41 | 38 |
+| Successfully decoded packets | 37 | 80 |
+| Unique measurements | 22 | 24 |
+| Duplicate measurements | 15 | 56 |
+| Decoding errors | 0 | 0 |
+| Target address mismatches | 0 | 0 |
+| Observed buffer overwrites | 0 | 0 |
+| Missing sequence numbers within observed sequences | 0 | 0 |
+| Result | PASS | PASS |
+
+Across both live tests:
+
+- 117 target advertisements were successfully decoded.
+- 46 unique measurements were identified within the
+  respective test runs.
+- 71 duplicate measurements were identified.
+- 79 advertisements from other Ruuvi sensors were
+  excluded by target sensor filtering.
+- No decoding errors were reported.
+
+The unique measurement total is the sum of the
+individual test counters. It does not establish
+uniqueness across both separate test runs.
+
+The observed duplicate advertisements demonstrate
+that received packet counts must not be interpreted
+as counts of new sensor measurements.
+
+No missing sequence numbers were reported within
+the observed measurement sequences.
+
+This does not establish that every transmitted BLE
+advertisement was received.
+
+#### Heap Memory Observations
+
+Both live decoding tests produced identical
+recorded heap observations.
+
+| Parameter | Test 1 | Test 2 |
+|---|---:|---:|
+| Initial free heap (B) | 415312 | 415312 |
+| Minimum sampled free heap (B) | 414912 | 414912 |
+| Final free heap (B) | 415008 | 415008 |
+| Maximum sampled reduction (B) | 400 | 400 |
+| Final heap reduction (B) | 304 | 304 |
+
+The maximum sampled reduction was approximately
+0.096 percent of the initial free heap.
+
+The measurements refer to the MicroPython heap
+and do not include complete native BLE memory usage.
+
+No buffer overwrites were reported during either
+test. This observation does not establish safe
+packet ownership under every possible production
+workload or advertisement arrival rate.
+
+The short test duration does not establish
+long-term memory stability.
+
+#### Acceptance Assessment
+
+| Criterion | Result |
+|---|---|
+| Live RAWv2 payload reception | PASS |
+| Application decoder operation | PASS |
+| Successful decoding of received target packets | PASS |
+| No reported decoding errors | PASS |
+| Duplicate sequence detection | PASS |
+| No observed buffer overwrites | PASS |
+
+Result: PASS for preliminary live decoding.
+
+### T15 - Sensor-Specific MAC Filtering
+
+Sensor-specific filtering was exercised during the
+30-second targeted scan and both 60-second live
+decoding tests.
+
+| Parameter | Targeted scan | Live test 1 | Live test 2 |
+|---|---:|---:|---:|
+| Target advertisements | 23 | 37 | 80 |
+| Other Ruuvi advertisements | 17 | 41 | 38 |
+| Target address mismatches | 0 | 0 | 0 |
+
+Across the three separate test runs, 140 target
+advertisements were recognized and 96 advertisements
+from other Ruuvi sensors were excluded.
+
+Acceptance criteria:
+
+- Receive advertisements from the configured sensor.
+- Distinguish the target from other Ruuvi devices.
+- Verify matching BLE and embedded RAWv2 addresses.
+- Report no target address mismatches during the tests.
+
+All criteria were satisfied under the tested conditions.
+
+Deliberately malformed advertisements and spoofed
+sensor identities were not injected during these tests.
+
+MAC filtering identifies the configured sensor but
+does not provide cryptographic authentication.
+
+Result: PASS for preliminary sensor filtering.
+
+### Ruuvi Station Measurement Comparison
+
+Decoded live measurements were compared with
+readings displayed by Ruuvi Station for the
+dedicated Pico Outdoor sensor.
+
+| Measurement | Assessment |
+|---|---|
+| Temperature | Consistent |
+| Relative humidity | Consistent |
+| Atmospheric pressure | Consistent |
+| Battery voltage | Consistent |
+
+The comparison was performed using live observations
+and Ruuvi Station display readings.
+
+The readings were consistent within the limitations
+of measurement timing and display precision.
+
+The observations were not synchronized to an
+independently verified identical RAWv2 payload.
+
+This comparison therefore establishes preliminary
+agreement between the decoded values and the
+manufacturer's application, rather than a quantified
+measurement error or calibrated accuracy result.
+
+### Runtime Cleanup and Filesystem Verification
+
+Bluetooth was deactivated after the temporary
+live validation runs.
+
+The Pico filesystem was verified using:
+
+~~~powershell
+python -m mpremote connect COM3 exec "import os; print('Filesystem:', os.listdir()); assert not os.listdir(), 'Unexpected persistent files'"
+~~~
+
+The recorded filesystem result was an empty list.
+
+No persistent production application was installed.
+
+Result: PASS.
+
+### Live Validation Limitations
+
+The completed tests establish preliminary live
+sensor reception, identification, decoding and
+filtering functionality.
+
+The following areas remain pending:
+
+- Production BLE receiver implementation.
+- Local configuration of the physical sensor identity.
+- Safe packet buffering and ownership management.
+- Production measurement range validation.
+- Production duplicate handling and freshness tracking.
+- Sensor signal loss and automatic recovery.
+- Outdoor reception range and installation testing.
+- Simultaneous live decoding, DHT22 and display operation.
+- Automatic startup and standalone power operation.
+- Long-term runtime stability.
+
+The temporary development scripts were used for
+exploratory validation and are not production
+receiver implementations.
+
+### Live Validation Conclusion
+
+| Test | Result |
+|---|---|
+| T13 - Dedicated RuuviTag activation | PASS |
+| T14 - RAWv2 measurement decoding | PASS - preliminary live validation |
+| T15 - MAC address filtering | PASS - preliminary live validation |
+
+The results support proceeding to production BLE
+receiver development.
+
+## Planned Display Power-Saving Validation
+
+The display must automatically become blank after
+five minutes without button interaction.
+
+Pressing any of the four physical display buttons
+must restore visible display output and restart
+the five-minute inactivity timer.
+
+Sensor acquisition must continue while the display
+is blanked.
+
+Backlight shutdown is the initial implementation
+approach. Complete display controller shutdown
+has not been selected or validated.
+
+### T26 - Display Inactivity Timeout
+
+Planned acceptance criteria:
+
+- Display output is initially visible.
+- Display remains visible during the inactivity period.
+- Display becomes blank after approximately 300 seconds
+  without button interaction.
+- Button interaction restarts the inactivity timer.
+- Repeated timeout cycles operate without restarting
+  the Pico.
+
+The exact timing tolerance will be defined during
+implementation.
+
+Status: Pending.
+
+### T27 - Display Wake-Up
+
+Each physical button must be tested independently.
+
+| Button | Expected behavior | Status |
+|---|---|---|
+| A | Restore display and restart timer | Pending |
+| B | Restore display and restart timer | Pending |
+| X | Restore display and restart timer | Pending |
+| Y | Restore display and restart timer | Pending |
+
+The display must return to the blanked state after
+another five-minute inactivity period.
+
+Repeated wake-up cycles must not require a device
+restart or sensor reinitialization.
+
+The interaction between wake-up and future button
+navigation functions remains to be defined.
+
+Status: Pending.
+
+### T28 - Sensor Acquisition During Display Blanking
+
+Planned acceptance criteria:
+
+- DHT22 measurements continue while the display is blank.
+- BLE reception and RAWv2 decoding continue.
+- Sensor freshness monitoring remains operational.
+- The latest available measurements are displayed
+  after wake-up.
+- No manual sensor or Bluetooth restart is required.
+
+The power-saving benefit will be measured separately
+as part of T22 current consumption validation.
+
+Status: Pending.

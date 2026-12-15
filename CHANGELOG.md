@@ -130,7 +130,93 @@ The heap observations do not establish peak allocation
 requirements or long-term memory leak absence.
 
 Live BLE measurement decoding and dedicated sensor
-identification remain pending.
+identification have subsequently passed preliminary
+validation using temporary development scripts.
+
+### Live RuuviTag Validation - 2026-12-15
+
+- Activated the dedicated RuuviTag and named it Pico Outdoor
+  in the Ruuvi Station application.
+- Confirmed the RAWv2 data format and sensor identity.
+- Validated matching BLE and embedded RAWv2 MAC addresses.
+- Completed a 30-second targeted passive BLE scan.
+- Completed two 60-second live measurement decoding tests.
+- Validated sensor-specific filtering and duplicate detection.
+- Compared decoded measurements with Ruuvi Station.
+- Verified Bluetooth shutdown and an empty Pico filesystem.
+
+Targeted 30-second scan:
+
+| Parameter | Result |
+|---|---:|
+| Total BLE advertisements | 1229 |
+| Ruuvi RAWv2 advertisements | 40 |
+| Target sensor advertisements | 23 |
+| Other Ruuvi advertisements | 17 |
+| Target address mismatches | 0 |
+| Minimum RSSI | -76 dBm |
+| Maximum RSSI | -53 dBm |
+| Initial free heap | 424096 bytes |
+| Final free heap | 424048 bytes |
+| Heap reduction | 48 bytes |
+| Result | PASS |
+
+Live decoding validation:
+
+| Parameter | Test 1 | Test 2 |
+|---|---:|---:|
+| Duration | 60 seconds | 60 seconds |
+| Total BLE advertisements | 2670 | 2604 |
+| Ruuvi RAWv2 advertisements | 78 | 118 |
+| Target sensor advertisements | 37 | 80 |
+| Other Ruuvi advertisements | 41 | 38 |
+| Successfully decoded packets | 37 | 80 |
+| Unique measurements | 22 | 24 |
+| Duplicate measurements | 15 | 56 |
+| Decoding errors | 0 | 0 |
+| Target address mismatches | 0 | 0 |
+| Observed buffer overwrites | 0 | 0 |
+| Missing sequence numbers within observed sequences | 0 | 0 |
+| Result | PASS | PASS |
+
+Both live decoding tests produced identical sampled
+heap observations:
+
+- Initial free heap: 415312 bytes.
+- Minimum sampled free heap: 414912 bytes.
+- Final free heap: 415008 bytes.
+- Maximum sampled reduction: 400 bytes.
+- Final heap reduction: 304 bytes.
+
+The Ruuvi Station comparison confirmed consistency
+of the decoded environmental measurements and battery
+voltage within the limitations of measurement timing
+and display precision.
+
+The sensor was intentionally located indoors near
+the Pico during validation.
+
+These results represent preliminary live validation,
+not completed production receiver integration or
+long-term reliability testing.
+
+The physical sensor MAC address is excluded from
+the public documentation.
+
+### Display Power-Saving Requirements
+
+- Defined a five-minute display inactivity timeout.
+- Defined display wake-up using any of the four physical
+  buttons: A, B, X or Y.
+- Defined a renewed five-minute timeout after button
+  interaction.
+- Required uninterrupted sensor acquisition while the
+  display is blanked.
+- Identified backlight shutdown as the initial
+  implementation approach.
+
+These requirements have not yet been implemented
+or validated on the physical display.
 
 ### Changed
 
@@ -161,11 +247,17 @@ identification remain pending.
 
 ### Pending
 
-- Live RuuviTag RAWv2 measurement decoding and BLE integration.
-- Dedicated RuuviTag activation and MAC filtering.
+- Production BLE receiver implementation and integration.
+- Local configuration of the dedicated RuuviTag MAC address.
+- Production MAC filtering and duplicate handling.
+- Safe packet buffering and ownership management.
+- RuuviTag signal loss and recovery validation.
+- Outdoor BLE reception range testing.
 - Sensor measurement validation and freshness monitoring.
 - Production application development.
 - Production display layout and navigation.
+- Five-minute display inactivity timeout and button wake-up.
+- Display power-saving implementation and validation.
 - Button and RGB status LED validation.
 - Automatic startup and power-cycle recovery testing.
 - Standalone USB power supply validation.

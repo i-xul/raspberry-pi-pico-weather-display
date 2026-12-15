@@ -29,8 +29,13 @@ The Ruuvi RAWv2 decoder has been implemented and validated
 on both desktop Python and MicroPython. A dedicated decoder
 diagnostic script has also passed validation on the Pico.
 
-Production application development, dedicated RuuviTag
-integration and long-term reliability testing are pending.
+The dedicated RuuviTag has been activated and identified.
+Live BLE reception, RAWv2 measurement decoding and
+sensor-specific MAC filtering have passed preliminary
+validation using temporary test scripts.
+
+Production application development and long-term
+reliability testing remain pending.
 
 <img src="docs/images/pico-weather-display-assembly.jpg" width="600" alt="Raspberry Pi Pico weather display prototype with external Grove DHT22 sensor">
 
@@ -124,12 +129,16 @@ have not yet been established.
 Ruuvi RAWv2 advertisement detection and independent
 payload decoding have been validated.
 
-Live BLE measurement decoding, sensor-specific MAC address
-filtering and integration into the production application
-remain pending.
+Live BLE measurement decoding and sensor-specific MAC
+address filtering have subsequently been validated
+using temporary test scripts.
 
-The dedicated RuuviTag intended for this project has not
-yet been activated.
+Integration into the production application remains
+pending. The dedicated RuuviTag is currently located
+indoors near the Pico for controlled development testing.
+
+Outdoor reception range and long-term reliability
+have not yet been validated.
 
 See [Hardware Validation and Testing](docs/testing.md)
 for detailed measurements, historical results and the
@@ -213,8 +222,112 @@ No active RuuviTag is required for these decoder tests.
 See the [official Ruuvi RAWv2 specification](https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2)
 for the protocol definition and official test vectors.
 
-Live sensor reception and decoding will be validated
-separately after dedicated RuuviTag activation.
+Live sensor reception and decoding have subsequently
+been validated with the dedicated RuuviTag.
+
+## Live RuuviTag Validation
+
+The dedicated RuuviTag, named Pico Outdoor in the
+Ruuvi Station application, has been activated and
+successfully identified by the Pico.
+
+The sensor is intentionally located indoors near the
+Pico during development.
+
+### Targeted BLE Reception
+
+A 30-second passive BLE scan confirmed:
+
+- 1,229 received BLE advertisements.
+- 40 Ruuvi RAWv2 advertisements.
+- 23 advertisements from the configured target sensor.
+- 17 advertisements from other Ruuvi sensors.
+- Zero target address mismatches.
+- Matching BLE and embedded RAWv2 MAC addresses.
+- Correct manufacturer ID and 24-byte RAWv2 payloads.
+- Successful Bluetooth shutdown after the test.
+
+### Live Measurement Decoding
+
+Two separate 60-second tests validated live reception
+and decoding using the implemented RAWv2 decoder.
+
+| Measurement | Test 1 | Test 2 |
+|---|---:|---:|
+| Total BLE advertisements | 2670 | 2604 |
+| Ruuvi RAWv2 advertisements | 78 | 118 |
+| Target sensor advertisements | 37 | 80 |
+| Other Ruuvi advertisements | 41 | 38 |
+| Successfully decoded target packets | 37 | 80 |
+| Unique measurements | 22 | 24 |
+| Duplicate measurements | 15 | 56 |
+| Decoding errors | 0 | 0 |
+| Target address mismatches | 0 | 0 |
+| Observed buffer overwrites | 0 | 0 |
+| Missing sequence numbers within observed sequences | 0 | 0 |
+| Result | PASS | PASS |
+
+All 117 received target packets were successfully
+decoded across the two test runs.
+
+The second test received 24 consecutive measurement
+sequence numbers without observed gaps.
+
+### Memory Observations
+
+Both 60-second tests produced identical sampled
+MicroPython heap results.
+
+| Parameter | Result |
+|---|---:|
+| Initial free heap | 415312 bytes |
+| Minimum sampled free heap | 414912 bytes |
+| Final free heap | 415008 bytes |
+| Maximum sampled reduction | 400 bytes |
+| Final heap reduction | 304 bytes |
+
+These short-duration observations do not establish
+long-term memory stability or instantaneous peak
+memory consumption.
+
+### Ruuvi Station Comparison
+
+Decoded temperature, humidity, pressure and battery
+voltage were compared with measurements displayed
+by the Ruuvi Station application during the second
+live test.
+
+The observed values were consistent within small
+differences attributable to measurement timing and
+display precision.
+
+The comparison was not an exact same-packet comparison
+of every displayed measurement.
+
+### Remaining Integration Work
+
+The live tests used temporary development scripts.
+The production BLE receiver module has not yet been
+implemented.
+
+Remaining work includes:
+
+- Production BLE receiver implementation.
+- Safe packet buffering and ownership management.
+- Local sensor configuration.
+- Measurement validation and freshness monitoring.
+- Signal loss and recovery testing.
+- Outdoor reception range testing.
+- Long-term reliability validation.
+
+The Pico filesystem remained empty after testing.
+
+The physical sensor MAC address is intentionally
+excluded from the public repository.
+
+See [Testing](docs/testing.md) for detailed validation
+results and [Architecture](docs/architecture.md) for
+the planned production implementation.
 
 ## Planned Features
 
@@ -226,6 +339,10 @@ separately after dedicated RuuviTag activation.
 - Measurement freshness monitoring.
 - Sensor error indicators.
 - Display brightness control.
+- Automatic display blanking after five minutes of inactivity.
+- Display wake-up using any of the four physical buttons.
+- A renewed five-minute display timeout after button interaction.
+- Continuous sensor acquisition while the display is blanked.
 - Button-based navigation.
 - Automatic startup.
 - Long-term stability testing.

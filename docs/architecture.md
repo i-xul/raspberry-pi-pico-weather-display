@@ -15,8 +15,14 @@ connection or external application during normal operation.
 This document describes the software architecture,
 including implemented components and planned application
 functionality.
-Individual hardware components have been validated, but
-the complete production application is not yet implemented.
+Individual hardware components and the independent RAWv2
+decoder have been validated.
+
+On 2026-12-15, preliminary live RuuviTag reception,
+RAWv2 decoding, sensor identity filtering and duplicate
+sequence detection were successfully validated.
+
+The complete production application is not yet implemented.
 
 ## Architectural Principles
 
@@ -32,6 +38,7 @@ the complete production application is not yet implemented.
 - Automatic startup after power restoration.
 - Reproducible hardware diagnostics.
 - Testable measurement decoding and validation.
+- Display inactivity power saving without interrupting sensor acquisition.
 
 ## System Architecture
 
@@ -46,6 +53,7 @@ flowchart TD
     STATE["Sensor state and freshness"]
     DISPLAY["Display renderer"]
     BUTTONS["Button input"]
+    POWER_SAVE["Display inactivity control"]
     CONFIG["Local configuration"]
     MAIN["Application controller"]
     LCD["Pico Display Pack 2.0"]
@@ -59,6 +67,9 @@ flowchart TD
     STATE --> DISPLAY
     DISPLAY --> LCD
     BUTTONS --> MAIN
+    BUTTONS --> POWER_SAVE
+    MAIN --> POWER_SAVE
+    POWER_SAVE --> DISPLAY
     CONFIG --> MAIN
     MAIN --> DHT_DRIVER
     MAIN --> BLE
@@ -80,8 +91,8 @@ flowchart TD
 | src/validation.py | Measurement validation |
 | src/sensor_state.py | Latest valid measurements and timestamps |
 | src/freshness.py | Measurement freshness classification |
-| src/display.py | Display rendering |
-| src/buttons.py | Physical button handling |
+| src/display.py | Display rendering and backlight control |
+| src/buttons.py | Physical button handling and wake-up events |
 | src/status_led.py | RGB LED status indication |
 
 This structure is preliminary and may be refined during
@@ -153,6 +164,16 @@ at the hardware or firmware level.
 Their interaction will be evaluated during integration
 and long-term stability testing.
 
+Display inactivity control must operate independently
+of sensor acquisition and freshness evaluation.
+
+The application must continue processing BLE events,
+DHT22 measurements and button input while the display
+backlight is disabled.
+
+The inactivity timer will use monotonic timing functions
+rather than blocking delays or wall-clock time.
+
 ## Proposed Timing Configuration
 
 | Operation | Initial interval |
@@ -161,14 +182,19 @@ and long-term stability testing.
 | Bluetooth LE scanning | Continuous passive scanning |
 | Bluetooth scan interval | 30 milliseconds |
 | Bluetooth scan window | 30 milliseconds |
-| Display refresh | 1 second |
+| Display refresh | 1 second while visible |
 | Freshness evaluation | 1 second |
 | Button polling | 50 milliseconds |
+| Display inactivity timeout | 300 seconds |
 
-These values are initial development defaults.
+The acquisition and scheduling intervals are initial
+development defaults.
 
-They are configurable and have not yet been optimized
-for power consumption or production operation.
+The five-minute display inactivity timeout is an explicit
+functional requirement.
+
+The timing configuration has not yet been optimized or
+validated for complete production operation.
 
 ## DHT22 Acquisition
 
@@ -224,6 +250,64 @@ capacity to prevent uncontrolled memory growth.
 Packet decoding and display rendering should take
 place outside the Bluetooth callback.
 
+### Preliminary Live Reception Validation
+
+Temporary development scripts successfully demonstrated
+targeted BLE reception and live RAWv2 decoding on
+2026-12-15.
+
+The tests included one 30-second targeted scan and
+two separate 60-second live decoding runs.
+
+| Parameter | Recorded result |
+|---|---:|
+| Target advertisements across all three tests | 140 |
+| Other Ruuvi advertisements excluded | 96 |
+| Target packets decoded during the live decoding tests | 117 |
+| New measurements within the respective live tests | 46 |
+| Duplicate measurements during live decoding | 71 |
+| Reported decoding errors | 0 |
+| Reported target address mismatches | 0 |
+| Observed packet buffer overwrites | 0 |
+
+The dedicated sensor was located indoors near the Pico.
+Outdoor reception range has not yet been validated.
+
+Detailed results are available in
+[Live RuuviTag Validation](testing.md#live-ruuvitag-validation).
+
+### Production Receiver Requirements
+
+The production receiver must:
+
+- Validate advertisement structure boundaries.
+- Identify manufacturer-specific advertisement data.
+- Verify the manufacturer identifier, data format
+  and RAWv2 payload length.
+- Filter unrelated sensor identities before decoding.
+- Retain an owned copy of accepted advertisement data.
+- Use bounded intermediate packet storage.
+- Transfer packet ownership safely between the BLE
+  callback and application processing.
+- Decode measurements outside the BLE callback.
+- Provide diagnostic counters for accepted, rejected
+  and dropped packets.
+- Support controlled Bluetooth startup and shutdown.
+- Continue reception independently of display visibility.
+
+The temporary live validation scripts are not production
+receiver implementations.
+
+Their single pending-packet storage demonstrated
+functional reception, but safe ownership transfer under
+all callback interleavings has not been established.
+
+The absence of reported buffer overwrites does not
+guarantee lossless packet handling.
+
+The final buffering and ownership strategy will be
+selected and validated during receiver implementation.
+
 ## Ruuvi RAWv2 Decoder
 
 The implemented RAWv2 decoder converts binary manufacturer
@@ -262,6 +346,14 @@ Sensor identification will use the configured MAC
 address and the identity information available in
 the RAWv2 payload.
 
+The preliminary live tests required both the BLE
+advertisement address and the embedded RAWv2 MAC
+address to match the configured target identity.
+
+The production receiver must preserve this filtering
+behavior and validate its handling of malformed
+or inconsistent advertisement data.
+
 Advertisements from unrelated RuuviTags must not
 update the configured outdoor sensor state.
 
@@ -271,7 +363,22 @@ artificially refresh measurement freshness.
 Sequence counter wraparound and sensor restart
 behavior must be considered during implementation.
 
-The dedicated RuuviTag has not yet been activated.
+The dedicated RuuviTag was activated on 2026-12-15
+and named Pico Outdoor in Ruuvi Station.
+
+Preliminary live sensor identification and filtering
+have passed validation.
+
+The actual sensor MAC address must remain in local
+device configuration and must not be published in
+the repository.
+
+MAC filtering provides sensor selection, not
+cryptographic authentication.
+
+Production configuration loading, duplicate handling,
+sequence wraparound and sensor restart behavior remain
+to be implemented and validated.
 
 ## Measurement Validation
 
@@ -363,6 +470,8 @@ The initial display configuration is:
 | Framebuffer format | RGB565 |
 | Framebuffer size | 153,600 bytes |
 | Initial backlight | 50 percent |
+| Inactivity timeout | 300 seconds |
+| Inactive backlight | 0 percent |
 
 The renderer will consume validated sensor state
 rather than communicate directly with sensors.
@@ -389,18 +498,107 @@ as current valid readings.
 
 The final visual layout will be designed separately.
 
+### Display Inactivity and Power Saving
+
+The display must automatically become blank after
+five minutes without physical button interaction.
+
+Pressing any of the four physical buttons must restore
+visible display output and restart the inactivity timer.
+
+The initial implementation approach is to disable
+the display backlight without shutting down the Pico
+or reinitializing the display hardware.
+
+~~~mermaid
+stateDiagram-v2
+    [*] --> DISPLAY_ON
+    DISPLAY_ON --> DISPLAY_ON: Button press resets timer
+    DISPLAY_ON --> DISPLAY_OFF: 300 seconds of inactivity
+    DISPLAY_OFF --> DISPLAY_ON: A B X or Y button press
+~~~
+
+DISPLAY_ON and DISPLAY_OFF describe display visibility,
+not microcontroller power states.
+
+| Component | Display visible | Display blanked |
+|---|---|---|
+| Pico application loop | Active | Active |
+| DHT22 acquisition | Active | Active |
+| BLE reception | Active | Active |
+| RAWv2 decoding | Active | Active |
+| Measurement validation | Active | Active |
+| Sensor freshness monitoring | Active | Active |
+| Button polling | Active | Active |
+| Periodic display rendering | Active | May be suspended |
+| Display backlight | Configured brightness | Disabled |
+
+The proposed inactivity control will:
+
+- Start the inactivity timer when the display becomes
+  visible during application startup.
+- Restart the timer after a recognized button press.
+- Disable the backlight when the timeout expires.
+- Continue processing measurements while blanked.
+- Restore the configured backlight brightness when
+  any physical button is pressed.
+- Render the latest available sensor state on wake-up.
+- Avoid restarting Bluetooth or sensor drivers.
+- Handle monotonic timer wraparound correctly.
+
+The display renderer may suspend unnecessary framebuffer
+updates while the backlight is disabled.
+
+The framebuffer should remain allocated to avoid
+repeated memory allocation and display initialization.
+
+Sensor measurement events must not restart the display
+inactivity timer.
+
+Microcontroller deep sleep is not part of this initial
+power-saving design.
+
+Complete LCD controller shutdown may be evaluated
+separately if additional power savings are required.
+
+Actual current consumption and the power-saving benefit
+must be measured on the physical hardware.
+
+This functionality is planned and has not yet been
+implemented or validated.
+
+Acceptance tests T26, T27 and T28 are documented in
+[Planned Display Power-Saving Validation](testing.md#planned-display-power-saving-validation).
+
 ## User Input
 
-The Pico Display Pack 2.0 provides four physical buttons.
+The Pico Display Pack 2.0 provides four physical buttons:
+A, B, X and Y.
 
-Planned button functions include:
+All four buttons must support display wake-up.
+
+| Button | Required wake-up behavior |
+|---|---|
+| A | Restore display and restart inactivity timer |
+| B | Restore display and restart inactivity timer |
+| X | Restore display and restart inactivity timer |
+| Y | Restore display and restart inactivity timer |
+
+While the display is visible, recognized button presses
+will restart the five-minute inactivity timer.
+
+Additional planned button functions include:
 
 - Display view navigation.
 - Brightness adjustment.
 - Sensor detail views.
 - Diagnostic information.
 
-Final button assignments have not yet been selected.
+Final navigation and secondary button assignments
+have not yet been selected.
+
+Whether a wake-up press also triggers a secondary
+button function remains to be decided.
 
 Button handling should include debounce logic and
 must not block normal measurement acquisition.
@@ -464,13 +662,38 @@ The production application must operate within the
 available MicroPython heap.
 
 Initial integration testing demonstrated a minimum
-free heap of 269,552 bytes with the display, DHT22
-and Bluetooth LE receiver active.
+sampled free heap of 269,552 bytes with the display,
+DHT22 and Bluetooth LE reception active.
+
+The subsequent successful 60-cycle integration test
+recorded a minimum sampled free heap of 267,632 bytes.
+
+Both integration tests preceded live RAWv2 decoding.
+
+The two subsequent 60-second live RAWv2 decoding tests
+produced identical recorded heap observations:
+
+| Parameter | Result |
+|---|---:|
+| Initial free heap | 415312 bytes |
+| Minimum sampled free heap | 414912 bytes |
+| Final free heap | 415008 bytes |
+| Maximum sampled reduction | 400 bytes |
+| Final heap reduction | 304 bytes |
+
+The live decoding tests did not initialize the display
+framebuffer or perform simultaneous DHT22 acquisition.
+
+These results describe separate diagnostic workloads
+and must not be interpreted as the measured memory
+footprint of the complete production application.
 
 Memory management principles:
 
 - Allocate the display framebuffer once.
 - Avoid unbounded packet queues.
+- Ensure safe packet ownership transfer.
+- Retain the framebuffer during display inactivity.
 - Avoid unlimited measurement history.
 - Minimize unnecessary temporary objects.
 - Avoid repeated initialization of hardware drivers.
@@ -503,6 +726,7 @@ Planned configuration parameters include:
 - Sensor freshness thresholds.
 - Display refresh interval.
 - Display brightness.
+- Display inactivity timeout (300 seconds).
 - Diagnostic verbosity.
 
 Actual device identifiers must not be included in
@@ -591,18 +815,32 @@ reusable MicroPython diagnostic scripts.
 | src/ | Production application |
 | tools/ | Development and deployment utilities |
 
-Planned automated tests include:
+Implemented automated decoder tests include:
 
 - Valid RAWv2 payload decoding.
 - Invalid payload lengths.
 - Unsupported data formats.
 - Invalid measurement sentinel values.
+
+The independent decoder test suite contains 15 tests,
+all of which passed on desktop Python. The corresponding
+MicroPython diagnostic also passed all 15 functional
+test cases.
+
+Preliminary live reception, sensor identity filtering
+and duplicate detection were subsequently validated
+using temporary development scripts.
+
+Remaining planned automated tests include:
+
 - Measurement range validation.
 - Sensor identity filtering.
 - Duplicate sequence detection.
 - Sequence counter wraparound.
 - Freshness state transitions.
 - Monotonic timer wraparound handling.
+- Display inactivity timer behavior.
+- Button-triggered display wake-up state transitions.
 
 Hardware integration and long-term operation must
 be tested on the physical Pico.
@@ -611,17 +849,17 @@ be tested on the physical Pico.
 
 | Stage | Implementation |
 |---|---|
-| 1 | Preserve hardware diagnostics |
+| 1 | Preserve hardware diagnostics (completed) |
 | 2 | Implement RAWv2 decoder and automated tests (completed) |
 | 3 | Implement measurement validation |
-| 4 | Activate dedicated RuuviTag |
-| 5 | Implement Bluetooth receiver and filtering |
+| 4 | Activate dedicated RuuviTag and validate live decoding (completed) |
+| 5 | Implement production Bluetooth receiver and filtering (next) |
 | 6 | Implement DHT22 acquisition |
 | 7 | Implement independent sensor states |
 | 8 | Implement freshness monitoring |
 | 9 | Implement application controller |
-| 10 | Implement display rendering |
-| 11 | Implement button and LED handling |
+| 10 | Implement display rendering and inactivity power saving |
+| 11 | Implement button handling, display wake-up and LED control |
 | 12 | Validate persistent application deployment |
 | 13 | Perform integration and recovery testing |
 | 14 | Perform long-term stability testing |
@@ -649,10 +887,13 @@ and functionally validated.
 | RAWv2 binary payload decoder | Implemented and validated |
 | Desktop Python unit tests | Implemented and passed |
 | MicroPython decoder diagnostic | Implemented and passed |
-| Live BLE receiver integration | Pending |
-| Sensor-specific MAC filtering | Pending |
+| Preliminary live RAWv2 decoding | Validated |
+| Preliminary sensor-specific MAC filtering | Validated |
+| Preliminary duplicate sequence detection | Validated |
+| Production BLE receiver integration | Pending |
+| Production MAC filtering | Pending |
 | Physical measurement validation | Pending |
-| Measurement sequence handling | Pending |
+| Production measurement sequence handling | Pending |
 | Sensor freshness monitoring | Pending |
 
 ### Module Interface
@@ -770,9 +1011,9 @@ The decoder is not responsible for:
 ~~~mermaid
 flowchart TD
     A["BLE advertisement"] --> B["BLE receiver"]
-    B --> C["Manufacturer and payload filtering"]
+    B --> C["Manufacturer, payload and target identity filtering"]
     C --> D["RAWv2 decoder - implemented"]
-    D --> E["Sensor identity verification"]
+    D --> E["Decoded sensor identity verification"]
     E --> F["Physical measurement validation"]
     F --> G["Sequence and freshness handling"]
     G --> H["Sensor state"]
@@ -786,6 +1027,13 @@ implemented and validated as an application module.
 The earlier hardware diagnostics established BLE
 advertisement detection and display operation
 independently of this application architecture.
+
+Subsequent temporary live tests demonstrated the
+reception, target filtering and decoding path using
+the implemented application decoder.
+
+Production receiver integration and the remaining
+application data flow have not yet been implemented.
 
 Decoding is intended to occur outside the BLE IRQ
 callback. The receiver must retain a safe copy of
@@ -860,9 +1108,19 @@ are documented in:
 
 ### Remaining Integration Work
 
-The next implementation stages will establish live
-RAWv2 payload reception, dedicated sensor identity
-verification and measurement validation.
+Preliminary live RAWv2 payload reception and dedicated
+sensor identity verification have passed validation.
+
+The next implementation stage will establish the
+production BLE receiver, local sensor configuration
+and safe packet ownership management.
+
+Physical measurement validation, production duplicate
+handling, sensor state management and freshness
+monitoring will be implemented in subsequent stages.
+
+Display integration, inactivity power saving and
+button-triggered wake-up remain planned functionality.
 
 The decoder will remain independent of Bluetooth,
 display, sensor state and freshness implementations.
