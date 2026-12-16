@@ -4,7 +4,121 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Added
+### Production Bluetooth LE Receiver - 2026-12-16
+
+#### Added
+
+- Production MicroPython-compatible Bluetooth LE receiver
+  in `src/ble_receiver.py`.
+- Configurable continuous passive BLE scanning.
+- Bluetooth advertisement structure validation.
+- Ruuvi manufacturer and RAWv2 format identification.
+- Target sensor filtering using both advertisement and
+  embedded RAWv2 MAC addresses.
+- Preallocated bounded FIFO packet queue with 16 usable
+  slots and drop-new overflow behavior.
+- Packet decoding outside the Bluetooth event handler.
+- Consecutive duplicate measurement sequence detection.
+- Measurement sequence rollover support.
+- Handling of unavailable measurement sequence values.
+- RSSI and monotonic reception timestamps.
+- Receiver diagnostic counters and queue utilization
+  statistics.
+- Explicit Bluetooth interface ownership management.
+- Repeatable receiver startup and shutdown.
+- Local sensor configuration and MAC address validation
+  in `src/config.py`.
+- Public configuration template in `src/config_example.py`.
+- Automated configuration, advertisement classifier,
+  packet queue and receiver lifecycle tests.
+- Fault injection tests for Bluetooth lifecycle failures.
+- IRQ handler reference cleanup tests.
+
+#### Fixed
+
+- MicroPython import compatibility when `__package__`
+  is not defined.
+- Scan shutdown error accounting.
+- Detection of unsuccessful Bluetooth deactivation.
+- Cleanup retry behavior following lifecycle failures.
+- Preservation of the original startup exception when
+  cleanup also fails.
+- Retention of stopped receiver references through the
+  Bluetooth IRQ handler.
+
+#### Validated
+
+- Final desktop automated test suite: 107/107 tests passed.
+- Configuration and receiver imports on the physical Pico.
+- Live target RuuviTag reception and RAWv2 decoding.
+- FIFO ordering and packet ownership behavior.
+- Deliberate queue overflow and subsequent recovery.
+- Repeated receiver startup and shutdown.
+- Bluetooth lifecycle fault handling.
+- IRQ handler reference cleanup.
+- Five-minute final hardware regression.
+- Three additional receiver restart regression cycles.
+
+The 30-minute endurance test, performed before the final
+lifecycle and IRQ cleanup refinements, recorded:
+
+- 51,357 BLE advertisements.
+- 2,524 RAWv2 advertisements.
+- 1,276 target packets, all successfully decoded.
+- 695 new measurements.
+- 581 consecutive duplicate measurements.
+- Six missing measurement sequence values.
+- Approximately 99.14 percent observed sequence coverage.
+- Zero queue overflows, scan errors or decode errors.
+- Maximum queue occupancy of two out of 16 packets.
+
+The cause of the missing measurement sequence values was
+not independently established.
+
+The final receiver regression tests recorded:
+
+- 10,163 BLE advertisements.
+- 231 target packets, all successfully decoded.
+- 128 new measurements.
+- 103 consecutive duplicate measurements.
+- Zero queue overflows, scan errors or decode errors.
+- Maximum queue occupancy of one out of 16 packets.
+- Identical sampled heap measurements across three
+  restart cycles.
+- An observed increase of 1,536 bytes in free heap after
+  deleting the stopped receiver object.
+
+A separate post-test runtime check confirmed inactive
+Bluetooth, an empty Pico filesystem and 426,880 bytes
+of free MicroPython heap.
+
+These observations support successful resource cleanup
+under the tested conditions but do not establish the
+absence of all possible memory leaks.
+
+#### Documentation
+
+- Documented production BLE receiver functionality.
+- Documented local sensor configuration requirements.
+- Documented receiver defaults and automated test execution.
+- Recorded endurance and final regression test results
+  separately.
+- Retained historical preliminary hardware and live sensor
+  validation results.
+- Clarified remaining application development and
+  validation requirements.
+
+The dedicated RuuviTag MAC address remains excluded
+from the public repository.
+
+The production BLE receiver is complete as an individual
+application component. Full standalone application
+integration, outdoor reception range validation and
+long-term system reliability testing remain pending.
+
+### Earlier Development History
+
+#### Added
 
 - Initial repository structure.
 - MIT license.
@@ -46,7 +160,7 @@ All notable changes to this project will be documented in this file.
 - Official RAWv2 protocol and test vector references.
 - Reproducible mount-based MicroPython decoder testing.
 
-### Hardware
+#### Hardware
 
 - Raspberry Pi Pico 2 WH.
 - Pimoroni Pico Display Pack 2.0.
@@ -54,7 +168,7 @@ All notable changes to this project will be documented in this file.
 - Modified GPIO headers for simultaneous display and sensor use.
 - Dedicated 3.3 V power branch for the DHT22 sensor.
 
-### Validated - 2026-12-14
+#### Validated - 2026-12-14
 
 - Pimoroni MicroPython firmware installation.
 - USB serial communication using mpremote.
@@ -69,7 +183,7 @@ All notable changes to this project will be documented in this file.
 - Stable MicroPython heap usage during the integration test.
 - Successful Bluetooth LE shutdown after testing.
 
-### Diagnostic Validation
+#### Diagnostic Validation
 
 - Firmware verification: all six required runtime modules imported.
 - Display verification: 320 x 240 resolution, five test colors
@@ -96,7 +210,7 @@ All notable changes to this project will be documented in this file.
 - The original 60-cycle integration acceptance criterion was met
   during the successful retest.
 
-### RAWv2 Decoder Validation
+#### RAWv2 Decoder Validation
 
 - Desktop Python 3.13.16:
   - Decoder and unit test syntax validation passed.
@@ -133,7 +247,7 @@ Live BLE measurement decoding and dedicated sensor
 identification have subsequently passed preliminary
 validation using temporary development scripts.
 
-### Live RuuviTag Validation - 2026-12-15
+#### Live RuuviTag Validation - 2026-12-15
 
 - Activated the dedicated RuuviTag and named it Pico Outdoor
   in the Ruuvi Station application.
@@ -203,7 +317,7 @@ long-term reliability testing.
 The physical sensor MAC address is excluded from
 the public documentation.
 
-### Display Power-Saving Requirements
+#### Display Power-Saving Requirements
 
 - Defined a five-minute display inactivity timeout.
 - Defined display wake-up using any of the four physical
@@ -218,7 +332,7 @@ the public documentation.
 These requirements have not yet been implemented
 or validated on the physical display.
 
-### Changed
+#### Changed
 
 - Updated the project README with the latest validation results,
   prototype photographs and technical documentation links.
@@ -240,17 +354,15 @@ or validated on the physical display.
 - Updated the README with decoder implementation details,
   software validation results and reproducible test commands.
 
-### Known Issues
+#### Known Issues
 
 - The DHT22 power connector requires improved mechanical retention
   before final enclosure assembly.
 
-### Pending
+#### Pending
 
-- Production BLE receiver implementation and integration.
-- Local configuration of the dedicated RuuviTag MAC address.
-- Production MAC filtering and duplicate handling.
-- Safe packet buffering and ownership management.
+- Integration of the validated production BLE receiver into
+  the complete standalone application.
 - RuuviTag signal loss and recovery validation.
 - Outdoor BLE reception range testing.
 - Sensor measurement validation and freshness monitoring.

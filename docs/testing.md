@@ -20,6 +20,17 @@ and preliminary live BLE reception, RAWv2 decoding,
 sensor identity filtering and duplicate detection
 were successfully validated.
 
+On 2026-12-15 and 2026-12-16, the production Bluetooth
+LE receiver underwent automated desktop validation,
+physical MicroPython testing, endurance testing and
+resource management regression testing.
+
+The final receiver implementation passed 107 automated
+tests and the final physical functional regression.
+
+Complete production application integration remains
+a separate development and validation stage.
+
 ## Test Environment
 
 | Component | Configuration |
@@ -60,8 +71,25 @@ No persistent application was installed on the Pico.
 | T11 | Recovery from DHT22 power loss | PASS |
 | T12 | Repeat 60-cycle integration test | PASS |
 | T13 | Dedicated RuuviTag activation | PASS |
-| T14 | Ruuvi RAWv2 measurement decoding | PASS - preliminary live validation |
-| T15 | MAC address filtering | PASS - preliminary live validation |
+| T14 | Ruuvi RAWv2 measurement decoding | PASS - independent decoder and production receiver |
+| T15 | MAC address filtering | PASS - production receiver |
+| T29 | Desktop Python automated validation | PASS |
+| T30 | MicroPython compatibility | PASS |
+| T31 | Production BLE live reception | PASS |
+| T32 | Queue saturation and recovery | PASS |
+| T33 | Repeated receiver lifecycle | PASS |
+| T34 | 30-minute endurance test | PASS |
+| T35 | Lifecycle failure handling | PASS |
+| T36 | IRQ reference retention diagnostics | PASS |
+| T37 | IRQ cleanup and resource regression | PASS |
+| T38 | Final production receiver regression | PASS |
+
+The production receiver results are documented in
+[Production BLE Receiver Validation](#production-ble-receiver-validation).
+
+T34 was performed before the final lifecycle and IRQ
+cleanup refinements. T37 and T38 validate the refined
+implementation under their respective test conditions.
 
 The initial full system integration test (T10) did not meet
 the original 60/60 successful DHT22 measurement criterion
@@ -512,10 +540,15 @@ and named Pico Outdoor in Ruuvi Station.
 Preliminary live RAWv2 decoding and sensor-specific
 filtering have passed validation.
 
-Production BLE receiver implementation, local sensor
-configuration, packet ownership management, signal
-loss recovery and outdoor reception testing remain
-pending.
+Production BLE reception, local sensor configuration,
+packet ownership management and consecutive duplicate
+handling have passed component-level validation.
+
+Application-level signal loss recovery, freshness
+monitoring and outdoor reception testing remain pending.
+
+The sensor remained indoors near the Pico during
+production receiver validation.
 
 ### Measurement Accuracy
 
@@ -535,8 +568,8 @@ validated with the complete application.
 |---|---|---|
 | T12 | Repeat 60-cycle integration test | PASS - 60/60 successful |
 | T13 | Dedicated RuuviTag activation | PASS |
-| T14 | Ruuvi RAWv2 measurement decoding | PASS - preliminary live validation |
-| T15 | MAC address filtering | PASS - preliminary live validation |
+| T14 | Ruuvi RAWv2 measurement decoding | PASS - independent decoder and production receiver |
+| T15 | MAC address filtering | PASS - production receiver |
 | T16 | Sensor freshness monitoring | Pending |
 | T17 | RuuviTag signal loss and recovery | Pending |
 | T18 | Automatic application startup | Pending |
@@ -614,9 +647,14 @@ Dedicated RuuviTag activation, live RAWv2 decoding
 and sensor-specific filtering have subsequently
 passed preliminary validation.
 
-Production receiver integration, long-term stability,
-standalone power operation, display power saving and
-final mechanical reliability remain to be validated.
+The production BLE receiver has subsequently passed
+automated and physical component-level validation.
+
+The complete production application, simultaneous
+production sensor acquisition and display rendering,
+long-term stability, standalone power operation,
+display power saving and final mechanical reliability
+remain to be validated.
 
 ## Related Documentation
 
@@ -1254,18 +1292,28 @@ Subsequent preliminary live validation:
 - Sensor-specific MAC address filtering.
 - Duplicate measurement sequence detection.
 
-Remaining production validation:
+Subsequent production receiver validation:
 
 - Production BLE receiver implementation.
-- Local sensor configuration and packet ownership.
+- Local sensor configuration.
+- Bounded packet buffering and ownership management.
+- Production consecutive duplicate handling.
+- Live target measurement decoding.
+- Bluetooth lifecycle and resource cleanup.
+
+Remaining application validation:
+
 - Physical measurement range validation.
-- Production duplicate measurement handling.
 - Sensor freshness monitoring.
 - Integration with the display and DHT22 measurements.
 - Long-term production runtime stability.
 
-T14 result: PASS for independent decoder and preliminary
-live measurement decoding validation.
+T14 result: PASS for independent decoder, preliminary
+live decoding and production receiver component-level
+measurement decoding.
+
+See [Production BLE Receiver Validation](#production-ble-receiver-validation)
+for the subsequent production receiver results.
 
 See [Live RuuviTag Validation](#live-ruuvitag-validation)
 for the subsequent live test results.
@@ -1584,7 +1632,8 @@ The completed tests establish preliminary live
 sensor reception, identification, decoding and
 filtering functionality.
 
-The following areas remain pending:
+At the conclusion of these preliminary tests, the
+following areas remained pending:
 
 - Production BLE receiver implementation.
 - Local configuration of the physical sensor identity.
@@ -1609,8 +1658,1306 @@ receiver implementations.
 | T14 - RAWv2 measurement decoding | PASS - preliminary live validation |
 | T15 - MAC address filtering | PASS - preliminary live validation |
 
-The results support proceeding to production BLE
+The results supported proceeding to production BLE
 receiver development.
+
+The subsequent production implementation and validation
+results are documented in the following section.
+
+## Production BLE Receiver Validation
+
+Validation period: 2026-12-15 to 2026-12-16.
+
+### Scope
+
+The production receiver validation extends the earlier
+independent decoder and preliminary live reception tests.
+
+The tested implementation includes:
+
+- Local target sensor configuration.
+- Advertisement classification and MAC filtering.
+- Bounded FIFO packet buffering.
+- Payload ownership transfer.
+- RAWv2 decoding outside the Bluetooth callback.
+- Consecutive duplicate measurement handling.
+- Reception timestamps and RSSI metadata.
+- Diagnostic statistics.
+- Bluetooth lifecycle management.
+- IRQ handler resource cleanup.
+
+The complete weather display application was not
+installed or executed during these receiver tests.
+
+### Source Files
+
+| File | Purpose |
+|---|---|
+| [config.py](../src/config.py) | Receiver defaults and target MAC validation |
+| [config_example.py](../src/config_example.py) | Public configuration template |
+| [ble_receiver.py](../src/ble_receiver.py) | Classifier, packet queue and production receiver |
+| [ruuvi_decoder.py](../src/ruuvi_decoder.py) | Independent RAWv2 decoder |
+| [test_config.py](../tests/test_config.py) | Configuration unit tests |
+| [test_ble_receiver.py](../tests/test_ble_receiver.py) | Receiver-related unit tests |
+| [test_ruuvi_decoder.py](../tests/test_ruuvi_decoder.py) | Independent decoder unit tests |
+
+The actual sensor identity is stored in the ignored
+local configuration file src/config_local.py.
+
+The physical sensor MAC address is intentionally
+excluded from this report.
+
+### Validation Environment
+
+| Component | Configuration |
+|---|---|
+| Development host | Windows 11 |
+| Desktop Python | 3.13.16 |
+| Microcontroller | Raspberry Pi Pico 2 WH |
+| Processor | RP2350 |
+| Firmware | Pimoroni MicroPython 3.4.0 |
+| MicroPython version | v1.29.0-2 |
+| Firmware build date | 2026-08-31 |
+| Programming utility | mpremote 1.29.0 |
+| Serial port | COM3 |
+| Sensor | Dedicated Pico Outdoor RuuviTag |
+| Sensor location | Indoors near the Pico |
+| Source access | Temporary mpremote mount |
+| Scan mode | Continuous passive scanning |
+| Scan interval | 30000 microseconds |
+| Scan window | 30000 microseconds |
+| Default queue capacity | 16 packets |
+| Normal polling interval | 50 milliseconds |
+
+Physical receiver tests did not initialize the
+production display framebuffer or DHT22 acquisition
+module.
+
+### T29 - Desktop Python Automated Validation
+
+The automated test suite uses synthetic advertisements,
+simulated Bluetooth interfaces and an injectable clock.
+
+Run the complete suite from the repository root:
+
+~~~powershell
+python -m unittest discover -s tests -v
+~~~
+
+#### Final Test Inventory
+
+| Test group | Tests | Result |
+|---|---:|---|
+| Independent RAWv2 decoder | 15 | PASS |
+| Configuration | 15 | PASS |
+| Advertisement classifier | 22 | PASS |
+| Packet queue | 15 | PASS |
+| Receiver functional behavior | 22 | PASS |
+| Receiver edge cases | 6 | PASS |
+| Lifecycle failure handling | 6 | PASS |
+| IRQ resource management | 6 | PASS |
+| Total | 107 | PASS |
+
+The final desktop regression completed all 107 tests
+successfully in a reported 0.023 seconds.
+
+Execution time is a host-side observation and is not
+a MicroPython performance benchmark.
+
+#### Configuration Validation
+
+The 15 configuration tests cover:
+
+- Default scan and polling parameters.
+- Default queue capacity.
+- Valid colon-separated MAC addresses.
+- Lowercase hexadecimal input.
+- Surrounding whitespace.
+- Invalid input types and malformed addresses.
+- Reserved all-zero and all-ones addresses.
+- Rejection of the public placeholder.
+- Valid, missing and incomplete local configuration.
+- Invalid local configuration values.
+
+The tests use synthetic configuration values and
+simulated local configuration modules.
+
+#### Advertisement Classifier Validation
+
+The 22 classifier tests cover supported advertisement
+structures, manufacturer identification, RAWv2 format
+and payload length, target and non-target identities,
+address consistency and malformed input.
+
+The classifier is tested with synthetic advertisements
+rather than requiring physical Bluetooth hardware.
+
+#### Packet Queue Validation
+
+The 15 queue tests cover:
+
+- Empty and full queue states.
+- Default and minimum queue capacity.
+- Invalid capacities and payload offsets.
+- FIFO ordering.
+- Index wraparound.
+- Repeated insertion and removal.
+- Overflow rejection.
+- Source buffer ownership.
+- Independent consumer payload copies.
+- Classifier-to-decoder data transfer.
+
+The default queue has 16 usable entries and 17
+physical payload storage slots.
+
+A mixed workload of 5000 offered packets produced:
+
+| Parameter | Result |
+|---|---:|
+| Offered packets | 5000 |
+| Accepted packets | 1683 |
+| Consumed packets | 1683 |
+| Deliberately rejected packets | 3317 |
+| Maximum queue occupancy | 16 |
+| Final queue depth | 0 |
+
+All accepted packets were consumed in the expected
+FIFO order.
+
+Additional tests completed 1000 push/pop iterations
+and 100 full queue cycles.
+
+#### Receiver Functional and Edge Case Validation
+
+The functional and edge case tests cover:
+
+- Inactive receiver construction.
+- Continuous passive scan configuration.
+- Idempotent startup and shutdown.
+- Target sensor filtering.
+- Reception metadata.
+- Duplicate sequence rejection.
+- Sequence rollover.
+- Unavailable sequence handling.
+- Malformed and unrelated advertisements.
+- Diagnostic counter consistency.
+- Queue overflow accounting.
+- Statistics snapshot independence.
+- Pending packet processing after shutdown.
+- Late callback rejection.
+- Clean receiver restart.
+- Unexpected scan termination.
+- Startup failure recovery.
+- Decoder exception recovery.
+- Protection of an already active external interface.
+
+Before lifecycle failure handling was extended, the
+95-test suite was executed in five shuffled orders.
+
+All 475 test executions passed.
+
+The later lifecycle and IRQ tests increased the
+complete suite to 107 tests.
+
+Python syntax validation also passed for all eight
+production and test Python files in the tested inventory.
+
+Result: PASS.
+
+### T30 - MicroPython Compatibility
+
+#### Initial Pre-flight
+
+| Parameter | Recorded result |
+|---|---|
+| USB serial communication | PASS |
+| Firmware identification | PASS |
+| Initial free heap | 426912 bytes |
+| Root filesystem entries | 0 |
+| Bluetooth initially active | No |
+
+#### Initial Compatibility Issue
+
+The first production module compatibility test
+identified a MicroPython import environment difference.
+
+The firmware did not define the __package__ global.
+
+Direct access to this global during local configuration
+loading raised a NameError.
+
+The initial configuration import and MAC conversion
+checks had passed before this error occurred.
+
+Initial compatibility result: PARTIAL PASS.
+
+The failure interrupted the remaining compatibility
+checks. The subsequent corrected test included runtime
+cleanup verification.
+
+#### Compatibility Correction
+
+Package detection was changed from direct access to
+__package__ to:
+
+~~~python
+globals().get("__package__")
+~~~
+
+One occurrence in config.py and two occurrences in
+ble_receiver.py were updated.
+
+This preserves package-relative desktop imports and
+supports direct imports in the mounted MicroPython
+source environment.
+
+All 95 desktop tests available at that stage passed
+after the correction.
+
+#### Physical Compatibility Retest
+
+| Validation item | Result |
+|---|---|
+| Configuration import | PASS |
+| MAC address conversion | PASS |
+| Local target configuration loading | PASS |
+| Six-byte target identity | PASS |
+| Receiver default configuration | PASS |
+| RAWv2 decoder import | PASS |
+| BLE receiver import | PASS |
+| Queue construction and round trip | PASS |
+| Inactive receiver construction | PASS |
+| Initial diagnostic statistics | PASS |
+
+| Heap checkpoint | Free heap (B) |
+|---|---:|
+| Initial test heap | 418112 |
+| After module imports | 408016 |
+| Before receiver construction | 408000 |
+| With receiver constructed | 406304 |
+| Final test heap | 407952 |
+| Separate runtime cleanup | 426880 |
+
+The observed receiver construction difference was
+1696 bytes in this specific test context.
+
+The difference includes receiver-related Python
+objects and is not an isolated object size measurement.
+
+The final cleanup confirmed Bluetooth inactive and
+an empty Pico filesystem.
+
+Result: PASS.
+
+### T31 - Production BLE Live Reception
+
+The actual production receiver was exercised using
+temporary MicroPython development scripts.
+
+The dedicated RuuviTag was configured locally.
+
+Normal polling used a 50-millisecond interval.
+
+#### Short Functional Reception Test
+
+| Parameter | Result |
+|---|---:|
+| Test duration | 10.046 seconds |
+| Total BLE advertisements | 223 |
+| RAWv2 advertisements | 16 |
+| Target advertisements | 8 |
+| Other Ruuvi advertisements | 8 |
+| Ignored advertisements | 207 |
+| Successfully decoded packets | 8 |
+| New measurements | 5 |
+| Duplicate measurements | 3 |
+| Queue high watermark | 1 |
+| Final queue depth | 0 |
+
+The test verified inactive construction, repeated
+startup, live reception, controlled shutdown,
+pending packet processing and repeated shutdown.
+
+No malformed packets, address mismatches, unavailable
+sequences, decoding errors, scan errors or queue
+overflows were reported.
+
+| Heap checkpoint | Free heap (B) |
+|---|---:|
+| Initial | 405344 |
+| Bluetooth active | 405184 |
+| Minimum sampled during reception | 404864 |
+| Final | 404592 |
+
+The final heap was lower than the minimum sampled
+during reception. The reception minimum therefore
+does not represent the minimum for the entire test.
+
+Result: PASS.
+
+#### 60-Second Continuous Reception Test
+
+| Parameter | Result |
+|---|---:|
+| Test duration | 60.025 seconds |
+| Total BLE advertisements | 1469 |
+| RAWv2 advertisements | 85 |
+| Target advertisements | 42 |
+| Other Ruuvi advertisements | 43 |
+| Ignored advertisements | 1384 |
+| Successfully decoded packets | 42 |
+| New measurements | 23 |
+| Duplicate measurements | 19 |
+| Queue high watermark | 1 |
+| Final queue depth | 0 |
+
+No malformed packets, address mismatches, unavailable
+sequences, decoding errors, scan errors or queue
+overflows were reported.
+
+The observed measurement sequences were contiguous
+from 3406 through 3428.
+
+| Measurement parameter | Observed result |
+|---|---|
+| Temperature | 25.565 to 25.620 C |
+| Relative humidity | 30.2975 to 30.495 percent |
+| Atmospheric pressure | 1005.07 to 1005.13 hPa |
+| Battery voltage | 3146 to 3150 mV |
+| RSSI | -53 to -46 dBm |
+| Average RSSI | -49.91 dBm |
+| Minimum new measurement interval | 1270 ms |
+| Maximum new measurement interval | 3866 ms |
+| Average new measurement interval | 2570.05 ms |
+
+#### Heap Observations
+
+| Checkpoint | Free heap (B) |
+|---|---:|
+| Initial | 404064 |
+| Bluetooth active | 403744 |
+| 5 seconds | 403344 |
+| 10 seconds | 403168 |
+| 15 seconds | 403168 |
+| 20 seconds | 403152 |
+| 25 seconds | 403152 |
+| 30 seconds | 403152 |
+| 35 seconds | 403136 |
+| 40 seconds | 403136 |
+| 45 seconds | 403136 |
+| 50 seconds | 403136 |
+| 55 seconds | 403152 |
+| Final after shutdown | 403136 |
+
+The final sampled heap reduction was 928 bytes.
+
+The observations establish functional reception and
+bounded queue operation under the tested conditions.
+
+They do not establish reception of every transmitted
+advertisement or calibrated measurement accuracy.
+
+Result: PASS.
+
+### T32 - Queue Saturation and Recovery
+
+The overflow test deliberately suspended application
+polling while Bluetooth reception continued.
+
+The purpose was to verify that the bounded queue
+rejects incoming packets when full rather than
+overwriting unread packets.
+
+#### Synthetic Queue Saturation
+
+| Parameter | Result |
+|---|---:|
+| Usable capacity | 16 |
+| Accepted packets | 16 |
+| Deliberately rejected packets | 5 |
+| Maximum occupancy | 16 |
+| Final depth after draining | 0 |
+
+FIFO payload order, RSSI and reception timestamp
+preservation were verified using synthetic data.
+
+#### Physical Queue Saturation
+
+| Elapsed time | Queue depth | Overflows |
+|---|---:|---:|
+| 5 seconds | 4 | 0 |
+| 10 seconds | 8 | 0 |
+| 15 seconds | 11 | 0 |
+| 20 seconds | 15 | 0 |
+| Approximately 25 seconds | 16 | 3 |
+| End of fill phase | 16 | 5 |
+
+At the end of the fill phase:
+
+| Parameter | Result |
+|---|---:|
+| Total BLE advertisements | 606 |
+| RAWv2 advertisements | 40 |
+| Target advertisements | 21 |
+| Other Ruuvi advertisements | 19 |
+| Ignored advertisements | 566 |
+| Queued target packets | 16 |
+| Rejected target packets | 5 |
+| Decoded packets | 0 |
+
+All 16 queued packets were subsequently processed,
+producing nine new measurements.
+
+Normal polling was then resumed for approximately
+15 seconds without resetting the receiver.
+
+Five additional new measurements were accepted
+during recovery.
+
+#### Final Results
+
+| Parameter | Result |
+|---|---:|
+| Total BLE advertisements | 895 |
+| RAWv2 advertisements | 57 |
+| Target advertisements | 29 |
+| Other Ruuvi advertisements | 28 |
+| Ignored advertisements | 838 |
+| Successfully decoded packets | 24 |
+| New measurements | 14 |
+| Duplicate measurements | 10 |
+| Deliberate queue overflows | 5 |
+| Additional recovery overflows | 0 |
+| Queue high watermark | 16 |
+| Final queue depth | 0 |
+
+The five intentional overflows satisfy the test
+objective and are not unexpected receiver failures.
+
+No other receiver error counters were incremented.
+
+| Heap checkpoint | Free heap (B) |
+|---|---:|
+| Initial | 403968 |
+| Minimum sampled during fill phase | 403552 |
+| Final | 402864 |
+
+The fill-phase minimum is not a measurement of
+minimum heap across the complete test.
+
+Synthetic testing verified exact FIFO preservation.
+The physical test verified bounded occupancy,
+overflow accounting, successful draining and
+recovery without a receiver reset.
+
+Result: PASS.
+
+### T33 - Repeated Receiver Lifecycle
+
+The same receiver instance was exercised through
+five startup and shutdown cycles.
+
+Each cycle used approximately 15 seconds of active
+reception and two seconds of inactive time.
+
+| Cycle | BLE advertisements | Target decoded | New | Duplicate |
+|---|---:|---:|---:|---:|
+| 1 | 334 | 10 | 6 | 4 |
+| 2 | 360 | 11 | 6 | 5 |
+| 3 | 330 | 12 | 7 | 5 |
+| 4 | 373 | 10 | 6 | 4 |
+| 5 | 375 | 12 | 6 | 6 |
+| Total | 1772 | 55 | 31 | 24 |
+
+All five cycles recorded a queue high watermark of
+one and a final queue depth of zero.
+
+No malformed packets, address mismatches, unavailable
+sequences, decoding errors, scan errors or queue
+overflows were reported.
+
+Repeated shutdown did not change the final counters.
+
+No additional measurements were returned after the
+receiver was stopped and its queue drained.
+
+#### Heap Observations
+
+| Checkpoint | Free heap (B) |
+|---|---:|
+| Initial | 405088 |
+| After cycle 1 | 404960 |
+| After cycle 2 | 404960 |
+| After cycle 3 | 404960 |
+| After cycle 4 | 404960 |
+| After cycle 5 | 404960 |
+| After deleting receiver | 404944 |
+
+The five post-cycle heap samples were identical.
+
+Deleting the receiver did not produce the expected
+increase in free heap.
+
+The retained diagnostic objects and registered
+Bluetooth IRQ handler required further investigation.
+
+This observation motivated the later dedicated
+resource diagnostics in T36.
+
+The functional restart acceptance criteria were met.
+
+Result: PASS for repeated receiver operation.
+
+### T34 - 30-Minute Endurance Test
+
+The production receiver was exercised continuously
+for 30 minutes on the physical Pico.
+
+This test was performed before the final lifecycle
+failure handling and IRQ detachment refinements.
+
+#### Test Configuration
+
+| Parameter | Value |
+|---|---:|
+| Target duration | 1800000 ms |
+| Recorded duration | 1800037 ms |
+| Polling interval | 50 ms |
+| Garbage collection interval | 5000 ms |
+| Status reporting interval | 60000 ms |
+| Queue capacity | 16 |
+
+The temporary test script also checked decoded
+temperature, humidity and pressure against broad
+physical acceptance ranges.
+
+These test assertions do not constitute an implemented
+production measurement validation module.
+
+#### Final Reception Results
+
+| Parameter | Result |
+|---|---:|
+| Total BLE advertisements | 51357 |
+| RAWv2 advertisements | 2524 |
+| Target advertisements | 1276 |
+| Other Ruuvi advertisements | 1248 |
+| Ignored advertisements | 48833 |
+| Successfully decoded packets | 1276 |
+| New measurements | 695 |
+| Duplicate measurements | 581 |
+| Address mismatches | 0 |
+| Malformed packets | 0 |
+| Unavailable sequences | 0 |
+| Decoding errors | 0 |
+| Scan errors | 0 |
+| Queue overflows | 0 |
+| Queue high watermark | 2 |
+| Final queue depth | 0 |
+
+All received target packets were successfully decoded.
+
+The new measurement and duplicate counters account
+for all decoded packets.
+
+Twenty-nine completed periodic status windows were
+reported before the timed loop ended.
+
+Every reported window contained new measurements.
+
+The completed windows contained between 22 and 24
+new measurements. The final unreported tail contained
+24 additional new measurements.
+
+#### Sequence Continuity
+
+| Parameter | Result |
+|---|---:|
+| First observed sequence | 3870 |
+| Last observed sequence | 4570 |
+| Inclusive sequence span | 701 |
+| Observed new measurements | 695 |
+| Missing sequence values | 6 |
+| Sequence discontinuities | 0 |
+| Observed sequence coverage | 99.14 percent |
+
+Sequence gaps were reported at the checkpoints
+corresponding to 480, 840, 1020, 1260, 1440 and
+1500 seconds.
+
+The observed sequence coverage is not an RF packet
+delivery ratio.
+
+The test did not independently determine the cause
+of the six missing sequence values.
+
+No queue overflow or decoder error was recorded.
+
+#### Measurement Timing and Signal Strength
+
+| Parameter | Result |
+|---|---:|
+| Measured interarrival intervals | 694 |
+| Minimum interval | 1270 ms |
+| Maximum interval | 5147 ms |
+| Average interval | 2592.17 ms |
+| Minimum RSSI | -57 dBm |
+| Maximum RSSI | -46 dBm |
+| Average RSSI | -51.77 dBm |
+
+#### Latest Accepted Measurement
+
+| Parameter | Result |
+|---|---:|
+| Measurement sequence | 4570 |
+| Temperature | 25.86 C |
+| Relative humidity | 29.665 percent |
+| Atmospheric pressure | 1004.76 hPa |
+| Battery voltage | 3132 mV |
+| Transmit power | 4 dBm |
+| Movement counter | 16 |
+| RSSI | -54 dBm |
+
+#### Heap Observations
+
+| Checkpoint | Free heap (B) |
+|---|---:|
+| Initial | 403472 |
+| Bluetooth active | 403344 |
+| Minimum sampled after garbage collection | 402784 |
+| Final | 402896 |
+| Maximum sampled reduction | 688 |
+| Final reduction | 576 |
+| Separate runtime cleanup | 426880 |
+
+The minimum sampled heap was approximately 0.17
+percent below the initial heap measurement.
+
+Periodic status report heap values were not
+necessarily sampled immediately after garbage
+collection.
+
+The post-GC minimum and periodic status samples
+must therefore not be treated as identical
+measurement contexts.
+
+No clear cumulative heap decline was established
+during the recorded endurance test.
+
+The test does not prove complete memory leak absence,
+and does not include the full production application.
+
+Result: PASS.
+
+### T35 - Lifecycle Failure Handling
+
+Review of the receiver shutdown implementation
+identified a need for more robust cleanup when
+Bluetooth scan termination or deactivation fails.
+
+The receiver was updated to:
+
+- Attempt deactivation even if scan stopping fails.
+- Verify that Bluetooth actually becomes inactive.
+- Count lifecycle failures.
+- Retain ownership when cleanup fails.
+- Permit subsequent cleanup retries.
+- Preserve the original startup exception.
+
+If both scan stopping and deactivation fail,
+the deactivation exception takes precedence during
+shutdown.
+
+Six additional desktop tests were implemented.
+
+| Test scenario | Result |
+|---|---|
+| Scan stop failure counted | PASS |
+| Deactivation failure and retry | PASS |
+| Deactivation refusal detected | PASS |
+| Combined shutdown failures counted | PASS |
+| Original startup error preserved after scan stop failure | PASS |
+| Original startup error preserved after deactivation failure | PASS |
+
+The complete desktop test suite increased from
+95 to 101 tests.
+
+All 101 tests passed in the recorded regression.
+
+The failure scenarios were simulated using an
+injectable Bluetooth test interface.
+
+Physical firmware fault injection was not performed.
+
+The recovery model assumes exclusive receiver
+ownership of Bluetooth while cleanup is outstanding.
+
+Result: PASS.
+
+### T36 - IRQ Reference Retention Diagnostics
+
+The repeated lifecycle test identified an unexpected
+heap observation after deleting a stopped receiver.
+
+A dedicated physical diagnostic investigated whether
+the Bluetooth IRQ handler retained the receiver
+through its registered bound method.
+
+Three separate five-cycle diagnostic groups were
+performed.
+
+#### Group A - Construction Without Startup
+
+Receivers were constructed, stopped and deleted
+without starting Bluetooth reception.
+
+| Parameter | Free heap (B) |
+|---|---:|
+| Group baseline | 407856 |
+| Released heap checkpoint, each cycle | 407456 |
+| Group final | 407712 |
+| Baseline-to-final reduction | 144 |
+| First-to-last released checkpoint difference | 0 |
+
+No progressive retained heap reduction was observed
+across the five released checkpoints.
+
+#### Group B - Startup and Shutdown Without IRQ Detachment
+
+Each receiver was started, polled for approximately
+three seconds, stopped and deleted.
+
+| Parameter | Result |
+|---|---:|
+| Group baseline heap | 407712 B |
+| First constructed receiver heap | 406080 B |
+| Released heap checkpoint, each cycle | 405904 B |
+| Group final heap | 406160 B |
+| Baseline-to-final reduction | 1552 B |
+| First-to-last released checkpoint difference | 0 B |
+| New measurements | 8 |
+
+The most recently registered receiver appeared to
+remain referenced after shutdown and deletion.
+
+The observation did not indicate accumulation of
+all previously created receiver instances.
+
+#### Explicit IRQ Detachment
+
+The inactive Bluetooth interface accepted:
+
+~~~python
+ble.irq(None)
+~~~
+
+| Checkpoint | Free heap (B) |
+|---|---:|
+| Before explicit detachment | 406288 |
+| After explicit detachment | 407840 |
+| Observed recovered heap | 1552 |
+
+The recovered heap difference matched the observed
+Group B baseline-to-final reduction.
+
+#### Group C - Startup, Shutdown and Explicit IRQ Detachment
+
+The receiver lifecycle test was repeated with
+explicit IRQ detachment before receiver deletion.
+
+| Parameter | Result |
+|---|---:|
+| Group baseline heap | 407648 B |
+| Constructed receiver heap | 406016 B |
+| Stopped receiver heap | 405840 B |
+| Released heap checkpoint, each cycle | 407392 B |
+| Group final heap | 407648 B |
+| Baseline-to-final reduction | 0 B |
+| New measurements | 8 |
+
+The final heap returned to the group baseline.
+
+#### Diagnostic Assessment
+
+The observations provide strong evidence that the
+registered bound IRQ handler retained the most
+recently registered receiver.
+
+The retained reference was released after explicit
+IRQ detachment.
+
+Heap differences are indirect observations and
+are affected by diagnostic objects and runtime
+allocation context.
+
+The measured differences are not exact isolated
+receiver object sizes.
+
+The separate runtime cleanup recorded 426880 bytes
+of free heap, Bluetooth inactive and an empty
+Pico filesystem.
+
+Result: PASS for diagnostic identification.
+
+### T37 - IRQ Cleanup and Resource Regression
+
+#### Production Correction
+
+The receiver shutdown implementation was updated
+to detach its IRQ handler after verified Bluetooth
+deactivation.
+
+Ownership is released only after successful
+resource cleanup.
+
+If IRQ detachment fails, ownership is retained
+so that cleanup can be retried.
+
+This design assumes that no external Bluetooth
+consumer takes over during outstanding cleanup.
+
+The receiver is not intended to preserve arbitrary
+handlers registered by other consumers on an
+inactive Bluetooth interface.
+
+#### Automated IRQ Resource Tests
+
+Six additional tests were introduced.
+
+| Test scenario | Result |
+|---|---|
+| IRQ detachment and idempotent shutdown | PASS |
+| IRQ handler restoration on restart | PASS |
+| IRQ detachment failure and retry | PASS |
+| Original startup error preserved during failed IRQ cleanup | PASS |
+| Active external Bluetooth owner preserved | PASS |
+| Pending packet processing after IRQ detachment | PASS |
+
+The complete automated suite increased to 107 tests.
+
+#### Initial Regression and Test Correction
+
+The first complete regression after introducing
+IRQ detachment produced 106 successful tests and
+one test error.
+
+The existing late-advertisement test attempted to
+invoke the simulated Bluetooth handler after
+successful shutdown.
+
+The handler was now correctly detached, so the
+simulated interface no longer had a callable
+handler.
+
+Initial regression result: PARTIAL PASS.
+
+The test was corrected to retain the original
+callback reference before shutdown, verify that
+the registered handler was detached, and invoke
+the saved callback directly.
+
+The corrected test verified that a late callback
+does not modify receiver statistics or enqueue
+another packet after shutdown.
+
+This is a simulated late-callback scenario. It
+does not establish that the physical firmware
+delivers callbacks after IRQ detachment.
+
+The correction modified the test only.
+
+All 107 tests passed after the test correction.
+
+#### Physical Resource Regression
+
+Two warm-up cycles were followed by ten measured
+receiver construction, startup, shutdown and
+deletion cycles.
+
+Each cycle included approximately five seconds
+of active reception and a 500-millisecond settling
+period.
+
+No external IRQ detachment was used.
+
+| Cycle | BLE advertisements | Target decoded | New |
+|---|---:|---:|---:|
+| 1 | 143 | 4 | 2 |
+| 2 | 131 | 4 | 2 |
+| 3 | 153 | 3 | 2 |
+| 4 | 130 | 4 | 3 |
+| 5 | 144 | 2 | 2 |
+| 6 | 141 | 4 | 2 |
+| 7 | 149 | 4 | 2 |
+| 8 | 138 | 4 | 3 |
+| 9 | 143 | 4 | 3 |
+| 10 | 156 | 4 | 3 |
+| Total | 1428 | 37 | 24 |
+
+Thirteen duplicate measurements were recorded.
+
+Every measured cycle had a queue high watermark
+of one and a final queue depth of zero.
+
+No unexpected receiver errors or queue overflows
+were reported.
+
+#### Resource Regression Heap Observations
+
+| Checkpoint | Cycle 1 (B) | Cycles 2-10 (B) |
+|---|---:|---:|
+| Before receiver construction | 406176 | 406080 |
+| Receiver constructed | 404512 | 404416 |
+| Receiver stopped | 404352 | 404256 |
+| Receiver deleted | 406048 | 405952 |
+| Observed recovered heap | 1696 | 1696 |
+
+| Additional checkpoint | Free heap (B) |
+|---|---:|
+| Initial test heap | 406448 |
+| After warm-up cycles | 406256 |
+| Released heap after each warm-up | 406128 |
+| Final test heap | 406080 |
+| Separate runtime cleanup | 426880 |
+
+The first-to-last released checkpoint difference
+was 96 bytes.
+
+The final heap was 176 bytes below the post-warm-up
+baseline.
+
+All released checkpoints from measured cycles
+two through ten were identical.
+
+The within-cycle difference of 128 bytes between
+the before-construction and released checkpoints
+is not a cumulative per-cycle loss.
+
+The released checkpoints were sampled inside the
+test helper. Before-cycle and final checkpoints
+were sampled after the helper returned.
+
+These different execution contexts must be
+considered when comparing heap values.
+
+The regression demonstrated successful receiver
+resource release without external IRQ detachment.
+
+The results do not prove absence of all possible
+long-term memory leaks.
+
+Result: PASS.
+
+### T38 - Final Production Receiver Regression
+
+The refined receiver implementation underwent a
+final five-minute continuous reception test and
+three restart regression cycles.
+
+The same receiver instance was used throughout.
+
+#### Acceptance Criteria
+
+- Successful startup and shutdown.
+- Idempotent repeated startup and shutdown.
+- Live target measurement reception.
+- No unexpected receiver errors.
+- No queue overflows.
+- No empty completed reporting windows.
+- Consistent diagnostic counter accounting.
+- Empty queue after final draining.
+- Bluetooth inactive after shutdown.
+- Receiver resource release without external cleanup.
+
+#### Test Configuration
+
+| Parameter | Value |
+|---|---:|
+| Continuous reception duration | 300 seconds |
+| Restart cycles | 3 |
+| Reception duration per restart | 10 seconds |
+| Polling interval | 50 ms |
+| Garbage collection interval | 5000 ms |
+| Continuous reporting interval | 60 seconds |
+| Restart reporting interval | 5 seconds |
+
+The temporary test also checked temperature,
+humidity and pressure against broad physical
+acceptance ranges.
+
+#### Five-Minute Reception Checkpoints
+
+| Elapsed time | BLE advertisements | Target packets | New measurements | Reported heap (B) |
+|---|---:|---:|---:|---:|
+| 60 seconds | 1797 | 44 | 24 | 399376 |
+| 120 seconds | 3575 | 84 | 46 | 399680 |
+| 180 seconds | 5432 | 127 | 69 | 400528 |
+| 240 seconds | 7141 | 169 | 93 | 399952 |
+
+All four completed reporting windows contained
+new measurements.
+
+The final tail contained 22 additional new
+measurements.
+
+The final tail is not treated as an independently
+timed complete reporting window.
+
+#### Continuous Reception Results
+
+| Parameter | Result |
+|---|---:|
+| Total BLE advertisements | 9139 |
+| RAWv2 advertisements | 413 |
+| Target advertisements | 209 |
+| Other Ruuvi advertisements | 204 |
+| Ignored advertisements | 8726 |
+| Successfully decoded packets | 209 |
+| New measurements | 115 |
+| Duplicate measurements | 94 |
+| Address mismatches | 0 |
+| Malformed packets | 0 |
+| Unavailable sequences | 0 |
+| Decoding errors | 0 |
+| Scan errors | 0 |
+| Queue overflows | 0 |
+| Queue high watermark | 1 |
+| Final queue depth | 0 |
+
+The observed new measurement rate was approximately
+23 measurements per minute.
+
+The reciprocal rate is approximately 2.61 seconds
+per measurement. It is not a directly measured
+average interarrival interval.
+
+#### Latest Continuous Reception Measurement
+
+| Parameter | Result |
+|---|---:|
+| Measurement sequence | 35490 |
+| Temperature | 25.315 C |
+| Relative humidity | 31.76 percent |
+| Atmospheric pressure | 997.59 hPa |
+| Battery voltage | 3108 mV |
+| RSSI | -58 dBm |
+
+#### Restart Regression Results
+
+| Parameter | Restart 1 | Restart 2 | Restart 3 |
+|---|---:|---:|---:|
+| BLE advertisements | 282 | 376 | 366 |
+| RAWv2 advertisements | 14 | 12 | 14 |
+| Target advertisements | 8 | 7 | 7 |
+| Other Ruuvi advertisements | 6 | 5 | 7 |
+| Ignored advertisements | 268 | 364 | 352 |
+| Successfully decoded packets | 8 | 7 | 7 |
+| New measurements | 4 | 5 | 4 |
+| Duplicate measurements | 4 | 2 | 3 |
+| Queue high watermark | 1 | 1 | 1 |
+| Final queue depth | 0 | 0 | 0 |
+| Latest sequence | 35494 | 35499 | 35503 |
+
+All three restart cycles completed successfully.
+
+Each restart produced new measurements during its
+completed reporting window.
+
+No malformed packets, address mismatches, unavailable
+sequences, decoding errors, scan errors or queue
+overflows were reported.
+
+Sequence gaps across intentionally inactive periods
+are not interpreted as receiver failures.
+
+#### Final Regression Aggregate
+
+| Parameter | Result |
+|---|---:|
+| Successful test sessions | 4/4 |
+| Total BLE advertisements | 10163 |
+| Target advertisements | 231 |
+| Successfully decoded target packets | 231 |
+| New measurements | 128 |
+| Duplicate measurements | 103 |
+| Unexpected receiver errors | 0 |
+| Queue overflows | 0 |
+| Maximum queue occupancy | 1 |
+
+The new measurement total is the sum of the
+individual session counters.
+
+It does not establish historical uniqueness
+across separate receiver sessions.
+
+#### Final Regression Heap Observations
+
+| Checkpoint | Continuous test (B) | Each restart (B) |
+|---|---:|---:|
+| Before startup | 404672 | 404576 |
+| Bluetooth active | 404560 | 404464 |
+| Minimum sampled post-GC heap | 404144 | 404208 |
+| After shutdown | 404480 | 404384 |
+| Before-to-after reduction | 192 | 192 |
+
+All three restart cycles produced identical
+sampled heap observations.
+
+Periodic status report heap values were sampled
+in a different allocation context and are not
+directly comparable with post-GC minimum samples.
+
+#### Final Receiver Release
+
+| Checkpoint | Free heap (B) |
+|---|---:|
+| Initial test heap with receiver | 404928 |
+| Before receiver deletion | 404816 |
+| After receiver deletion | 406352 |
+| Observed recovered heap | 1536 |
+| Separate runtime cleanup | 426880 |
+
+The increase in free heap after receiver deletion
+supports successful IRQ reference cleanup.
+
+The measured increase is not an exact isolated
+receiver object size.
+
+Bluetooth was inactive after cleanup.
+
+The Pico filesystem remained empty.
+
+All 107 desktop tests passed after the physical
+regression.
+
+Result: PASS.
+
+### Production Receiver Diagnostic Accounting
+
+The following accounting relationships were
+verified at quiescent test checkpoints:
+
+~~~text
+advertisements_received =
+    rawv2_received + malformed_packets + ignored_packets
+
+rawv2_received =
+    target_received + other_ruuvi_received + address_mismatches
+
+target_received =
+    decoded_packets + decode_errors + queue_overflows + queue_depth
+
+decoded_packets =
+    new_measurements + duplicate_measurements + unavailable_sequences
+~~~
+
+The deliberate queue saturation test is expected
+to contain nonzero overflow counts.
+
+Normal reception, endurance and final regression
+tests reported no queue overflows.
+
+Live statistics snapshots are not guaranteed to
+be atomic across all fields.
+
+### Runtime Cleanup and Configuration Protection
+
+Physical receiver validation used temporary
+development scripts and a temporary source mount.
+
+No persistent application files were installed.
+
+A separate runtime cleanup check can be performed
+from the repository root:
+
+~~~powershell
+python -m mpremote connect COM3 exec "import os, gc, bluetooth; gc.collect(); print('Filesystem:', os.listdir()); print('Bluetooth active:', bluetooth.BLE().active()); print('Free heap:', gc.mem_free()); assert not os.listdir(); assert not bluetooth.BLE().active()"
+~~~
+
+The recorded final cleanup state was:
+
+| Parameter | Result |
+|---|---|
+| Pico filesystem | Empty |
+| Bluetooth active | No |
+| Free MicroPython heap | 426880 bytes |
+| Temporary host test scripts | Removed |
+| Private configuration ignored by Git | Yes |
+| Private configuration tracked by Git | No |
+
+The eight existing reusable hardware and decoder
+diagnostics remain available.
+
+The additional production receiver physical tests
+were performed using temporary development scripts.
+
+Their results are retained in this report, but
+those temporary scripts are not additional
+version-controlled reusable diagnostics.
+
+### Production Receiver Validation Limitations
+
+The completed validation establishes component-level
+functionality under the tested conditions.
+
+The following limitations remain:
+
+- The 30-minute endurance test preceded the final
+  lifecycle and IRQ cleanup refinements.
+- The refined implementation was subsequently
+  tested through resource regression, five-minute
+  reception and three restart cycles.
+- A complete 30-minute endurance retest of the
+  refined implementation was not performed.
+- Lifecycle failure injection was performed using
+  simulated desktop Bluetooth interfaces.
+- Arbitrary physical firmware failure behavior
+  was not tested.
+- Heap observations do not establish complete
+  memory leak absence or native BLE memory usage.
+- The queue was not tested as a general-purpose
+  multithreaded or arbitrary hard IRQ queue.
+- MAC filtering does not provide authentication.
+- Outdoor reception range was not tested.
+- Application-level signal loss recovery and
+  freshness monitoring remain unimplemented.
+- Simultaneous production DHT22 acquisition,
+  BLE decoding and display rendering remain
+  untested.
+- Standalone power operation, automatic startup
+  and long-term complete application operation
+  remain pending.
+- Calibrated measurement accuracy was not verified.
+
+### Production Receiver Validation Conclusion
+
+| Test | Result |
+|---|---|
+| T29 - Desktop automated validation | PASS |
+| T30 - MicroPython compatibility | PASS |
+| T31 - Live reception | PASS |
+| T32 - Queue saturation and recovery | PASS |
+| T33 - Repeated receiver lifecycle | PASS |
+| T34 - 30-minute endurance | PASS |
+| T35 - Lifecycle failure handling | PASS |
+| T36 - IRQ retention diagnostics | PASS |
+| T37 - IRQ cleanup and resource regression | PASS |
+| T38 - Final production receiver regression | PASS |
+
+The production BLE receiver, local configuration,
+advertisement classifier, bounded packet queue,
+RAWv2 decoder integration, consecutive duplicate
+handling and Bluetooth resource cleanup have
+passed component-level validation.
+
+T14 and T15 are accepted for the implemented
+production receiver functionality.
+
+The complete production application remains
+under development.
+
+The next implementation stage is the production
+DHT22 acquisition module.
 
 ## Planned Display Power-Saving Validation
 

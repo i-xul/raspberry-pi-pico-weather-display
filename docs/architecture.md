@@ -15,8 +15,14 @@ connection or external application during normal operation.
 This document describes the software architecture,
 including implemented components and planned application
 functionality.
-Individual hardware components and the independent RAWv2
-decoder have been validated.
+Individual hardware components, the independent RAWv2
+decoder and the production Bluetooth LE receiver have
+been implemented or validated as appropriate.
+
+On 2026-12-16, production receiver implementation and
+component-level validation were completed, including
+bounded packet buffering, target sensor filtering,
+duplicate handling and Bluetooth lifecycle management.
 
 On 2026-12-15, preliminary live RuuviTag reception,
 RAWv2 decoding, sensor identity filtering and duplicate
@@ -47,8 +53,8 @@ flowchart TD
     DHT["Grove DHT22"]
     RUUVI["RuuviTag"]
     DHT_DRIVER["DHT22 driver"]
-    BLE["Bluetooth LE receiver"]
-    DECODER["RAWv2 decoder"]
+    BLE["BLE receiver - implemented"]
+    DECODER["RAWv2 decoder - implemented"]
     VALIDATOR["Measurement validation"]
     STATE["Sensor state and freshness"]
     DISPLAY["Display renderer"]
@@ -71,6 +77,7 @@ flowchart TD
     MAIN --> POWER_SAVE
     POWER_SAVE --> DISPLAY
     CONFIG --> MAIN
+    CONFIG --> BLE
     MAIN --> DHT_DRIVER
     MAIN --> BLE
     MAIN --> DISPLAY
@@ -82,11 +89,11 @@ flowchart TD
 |---|---|
 | src/main.py | Application entry point |
 | src/app.py | Application controller and scheduling |
-| src/config.py | Default configuration |
-| src/config_local.py | Device-specific configuration |
-| src/config_example.py | Public configuration example |
+| src/config.py | Default BLE configuration and MAC validation (implemented) |
+| src/config_local.py | Private target sensor configuration (local only) |
+| src/config_example.py | Public configuration template (implemented) |
 | src/dht22_sensor.py | Indoor sensor acquisition |
-| src/ble_receiver.py | Bluetooth LE advertisement reception |
+| src/ble_receiver.py | Bluetooth LE reception, filtering and buffering (implemented and validated) |
 | src/ruuvi_decoder.py | RAWv2 payload decoding (implemented and validated) |
 | src/validation.py | Measurement validation |
 | src/sensor_state.py | Latest valid measurements and timestamps |
@@ -154,8 +161,18 @@ application loop.
 DHT22 measurements may temporarily block execution
 while the sensor protocol is being processed.
 
-Bluetooth LE reception will use the MicroPython
+The implemented Bluetooth receiver uses the MicroPython
 Bluetooth event interface.
+
+The application will call poll() regularly to process
+queued packets outside the Bluetooth callback.
+
+The initial polling interval is 50 milliseconds.
+
+The application may need to process additional queued
+packets after temporarily blocking sensor operations.
+The final scheduling policy will be selected during
+application integration.
 
 The application must not assume that Bluetooth
 callbacks and sensor operations are fully independent
@@ -182,6 +199,7 @@ rather than blocking delays or wall-clock time.
 | Bluetooth LE scanning | Continuous passive scanning |
 | Bluetooth scan interval | 30 milliseconds |
 | Bluetooth scan window | 30 milliseconds |
+| BLE receiver polling | 50 milliseconds |
 | Display refresh | 1 second while visible |
 | Freshness evaluation | 1 second |
 | Button polling | 50 milliseconds |
@@ -220,14 +238,24 @@ or display updates.
 
 ## Bluetooth LE Reception
 
-The Bluetooth receiver is responsible for:
+The production Bluetooth LE receiver is implemented in
+[src/ble_receiver.py](../src/ble_receiver.py).
 
-- Initializing the Bluetooth LE interface.
-- Starting passive advertisement scanning.
-- Receiving advertisement events.
-- Extracting manufacturer-specific advertisement data.
-- Identifying Ruuvi manufacturer data.
-- Passing candidate RAWv2 payloads for decoding.
+It receives continuous passive advertisements from one
+configured RuuviTag and provides decoded measurements
+to the application through a polling interface.
+
+The receiver is responsible for:
+
+- Bluetooth interface activation and shutdown.
+- Advertisement structure validation.
+- Ruuvi manufacturer and RAWv2 format identification.
+- Target sensor identity filtering.
+- Bounded FIFO packet buffering.
+- Packet ownership transfer.
+- RAWv2 decoding outside the Bluetooth callback.
+- Consecutive duplicate measurement detection.
+- Reception metadata and diagnostic counters.
 
 Relevant advertisement identifiers:
 
@@ -239,16 +267,15 @@ Relevant advertisement identifiers:
 | RAWv2 data format | 5 |
 | RAWv2 payload length | 24 bytes |
 
-Bluetooth event callbacks should remain short.
+The Bluetooth callback classifies incoming advertisements
+and copies accepted payloads into preallocated storage.
 
-Advertisement data that must survive beyond the
-callback must be copied before the callback returns.
+Decoding and application-level measurement processing
+take place outside the callback.
 
-Any intermediate packet storage must have a bounded
-capacity to prevent uncontrolled memory growth.
-
-Packet decoding and display rendering should take
-place outside the Bluetooth callback.
+The receiver does not initialize the display, acquire
+DHT22 measurements or maintain application freshness
+states.
 
 ### Preliminary Live Reception Validation
 
@@ -276,37 +303,428 @@ Outdoor reception range has not yet been validated.
 Detailed results are available in
 [Live RuuviTag Validation](testing.md#live-ruuvitag-validation).
 
-### Production Receiver Requirements
+### Production Receiver Implementation
 
-The production receiver must:
+The production receiver implements the buffering,
+filtering and lifecycle requirements identified during
+preliminary live reception validation.
 
-- Validate advertisement structure boundaries.
-- Identify manufacturer-specific advertisement data.
-- Verify the manufacturer identifier, data format
-  and RAWv2 payload length.
-- Filter unrelated sensor identities before decoding.
-- Retain an owned copy of accepted advertisement data.
-- Use bounded intermediate packet storage.
-- Transfer packet ownership safely between the BLE
-  callback and application processing.
-- Decode measurements outside the BLE callback.
-- Provide diagnostic counters for accepted, rejected
-  and dropped packets.
-- Support controlled Bluetooth startup and shutdown.
-- Continue reception independently of display visibility.
+The temporary development scripts used single pending
+packet storage. Their absence of reported overwrites
+did not establish safe ownership transfer under every
+possible callback interleaving.
 
-The temporary live validation scripts are not production
-receiver implementations.
+The production implementation replaces that approach
+with a bounded single-producer, single-consumer queue.
 
-Their single pending-packet storage demonstrated
-functional reception, but safe ownership transfer under
-all callback interleavings has not been established.
+### Receiver Data Flow
 
-The absence of reported buffer overwrites does not
-guarantee lossless packet handling.
+~~~mermaid
+flowchart TD
+    ADV["BLE advertisement"]
+    IRQ["Bluetooth IRQ callback"]
+    CLASSIFY["Validate and classify advertisement"]
+    TARGET{"Accepted target packet?"}
+    SPACE{"Queue space available?"}
+    COPY["Copy payload and reception metadata"]
+    QUEUE["Bounded FIFO queue"]
+    DROP["Count overflow and reject incoming packet"]
+    POLL["Application calls poll()"]
+    DECODE["RAWv2 decoder"]
+    SEQUENCE{"New available sequence?"}
+    RESULT["Return measurement and reception metadata"]
+    IGNORE["Count and reject packet"]
+    VALIDATE["Planned measurement validation"]
+    STATE["Planned sensor state and freshness"]
 
-The final buffering and ownership strategy will be
-selected and validated during receiver implementation.
+    ADV --> IRQ
+    IRQ --> CLASSIFY
+    CLASSIFY --> TARGET
+    TARGET -->|No| IGNORE
+    TARGET -->|Yes| SPACE
+    SPACE -->|Yes| COPY
+    SPACE -->|No| DROP
+    COPY --> QUEUE
+    QUEUE --> POLL
+    POLL --> DECODE
+    DECODE -->|Valid payload| SEQUENCE
+    DECODE -->|Decode error| IGNORE
+    SEQUENCE -->|No| IGNORE
+    SEQUENCE -->|Yes| RESULT
+    RESULT --> VALIDATE
+    VALIDATE --> STATE
+~~~
+
+Advertisement classification and queue insertion take
+place in the Bluetooth callback.
+
+Queue removal, decoding and sequence handling take
+place in the application context.
+
+Measurement validation and sensor state management
+remain separate planned application modules.
+
+### Advertisement Classification
+
+The classifier validates advertisement data structures
+before accessing manufacturer-specific payload fields.
+
+The implemented classification categories are:
+
+| Classification | Meaning |
+|---|---|
+| PACKET_IGNORED | No supported Ruuvi RAWv2 payload |
+| PACKET_MALFORMED | Invalid advertisement structure or RAWv2 field |
+| PACKET_OTHER_RUUVI | Consistent non-target Ruuvi identity |
+| PACKET_ADDRESS_MISMATCH | Inconsistent advertisement and embedded identity |
+| PACKET_TARGET | Valid RAWv2 payload matching the configured target |
+
+The classifier verifies:
+
+- Advertisement field boundaries.
+- Manufacturer identifier.
+- RAWv2 data format.
+- Exact RAWv2 payload length.
+- Bluetooth address length.
+- Embedded RAWv2 MAC address.
+- Consistency between advertisement and embedded addresses.
+- Duplicate RAWv2 manufacturer fields.
+- Advertisement termination and padding.
+
+Accepted target packets must match the configured MAC
+address in both identity fields.
+
+The classifier returns a classification and a payload
+offset. The offset is usable only for accepted target
+packets.
+
+The advertisement memoryview must not be retained after
+the Bluetooth callback returns.
+
+### Bounded Packet Queue
+
+The PacketQueue class implements a bounded FIFO queue
+with separate producer and consumer indices.
+
+| Parameter | Default |
+|---|---:|
+| Usable packet capacity | 16 |
+| Physical storage slots | 17 |
+| Payload size per slot | 24 bytes |
+| Preallocated payload storage | 408 bytes |
+| Producer | Bluetooth callback |
+| Consumer | Application polling context |
+| Overflow policy | Drop incoming packet |
+
+The payload storage size excludes Python object overhead,
+metadata arrays and queue bookkeeping.
+
+Each slot stores:
+
+- An owned copy of the 24-byte RAWv2 payload.
+- Received signal strength.
+- Monotonic reception timestamp.
+
+The additional physical slot distinguishes full and
+empty states without requiring a shared mutable item
+count.
+
+The producer advances only the write index. The consumer
+advances only the read index.
+
+The producer publishes a slot after copying the payload
+and metadata.
+
+The consumer creates an independent payload copy before
+releasing the slot for reuse.
+
+Unread packets are not overwritten when the queue is
+full. Incoming packets are rejected and counted instead.
+
+FIFO ordering, source buffer ownership, consumer copy
+ownership, index wraparound and overflow behavior have
+passed automated validation.
+
+Deliberate queue saturation and subsequent recovery
+have also passed physical Pico validation.
+
+The queue is designed for one producer and one consumer
+in the intended MicroPython application context. It is
+not a general-purpose multithreaded queue and has not
+been proven safe for arbitrary hard IRQ execution.
+
+### Receiver Public Interface
+
+The receiver exposes the following application interface:
+
+| Interface | Responsibility |
+|---|---|
+| BLEReceiver(...) | Construct an inactive receiver |
+| start() | Start a new passive scan session |
+| stop() | Stop reception and release owned Bluetooth resources |
+| is_running() | Report the receiver running state |
+| poll() | Process at most one queued packet |
+| get_stats() | Return a diagnostic statistics snapshot |
+
+Constructor parameters:
+
+~~~python
+BLEReceiver(
+    target_mac=None,
+    queue_capacity=BLE_QUEUE_CAPACITY,
+    ble=None,
+    clock=None,
+)
+~~~
+
+The default target identity is loaded from the local
+configuration.
+
+Optional Bluetooth and clock dependencies support
+hardware-independent desktop testing.
+
+The default Bluetooth interface is the MicroPython
+Bluetooth instance. The default clock uses ticks_ms().
+
+The receiver is inactive immediately after construction.
+
+### Measurement Data Contract
+
+A successful poll() returns the 12 fields produced by
+the RAWv2 decoder and two additional reception fields:
+
+| Additional field | Meaning |
+|---|---|
+| rssi | Received signal strength in dBm |
+| received_ms | Monotonic packet reception timestamp |
+
+The timestamp is captured during advertisement reception,
+not during subsequent decoding.
+
+The returned measurement dictionary therefore contains
+14 fields.
+
+The application must use wraparound-aware monotonic
+timing functions when calculating measurement age.
+
+A poll() call returns None when:
+
+- The queue is empty.
+- Decoding fails with a supported payload exception.
+- The measurement sequence is unavailable.
+- The sequence matches the last accepted sequence.
+
+A None result does not necessarily mean that the queue
+is empty. Additional packets may remain queued.
+
+Physical measurement range validation belongs to the
+separate application validation layer.
+
+### Measurement Sequence Handling
+
+The receiver remembers the last accepted measurement
+sequence within the current scan session.
+
+Consecutive advertisements with the same sequence are
+counted as duplicate measurements and are not returned
+to the application.
+
+The unavailable sequence sentinel is rejected without
+changing the last accepted sequence.
+
+A different available sequence is accepted, including
+normal sequence counter rollover from 65534 to zero.
+
+This equality-based policy also permits reception after
+a sensor restart changes the sequence.
+
+It does not establish chronological ordering, detect
+every previously received sequence or independently
+identify a sensor reboot.
+
+Sequence tracking is reset when a new receiver session
+starts.
+
+Duplicate packets must not refresh application
+measurement freshness.
+
+### Bluetooth Lifecycle and Ownership
+
+The receiver assumes exclusive ownership of the
+Bluetooth interface while operating and during any
+required cleanup retry.
+
+Another Bluetooth user must not take ownership while
+receiver cleanup remains incomplete.
+
+Lifecycle methods are called from the application
+context, not from the Bluetooth callback.
+
+A new start() call:
+
+1. Returns immediately if the receiver is already running.
+2. Retries outstanding owned-resource cleanup if necessary.
+3. Rejects an already active externally owned interface.
+4. Creates a new PacketQueue instance and resets sequence
+   tracking and statistics.
+5. Activates Bluetooth and verifies the active state.
+6. Registers the receiver IRQ handler.
+7. Starts continuous passive scanning.
+
+A stop() call:
+
+1. Marks the receiver as not running.
+2. Returns without modifying an interface it does not own.
+3. Requests scan termination when Bluetooth is active.
+4. Attempts Bluetooth deactivation even if scan stopping fails.
+5. Verifies that Bluetooth is inactive.
+6. Detaches the IRQ handler using irq(None).
+7. Releases ownership after successful resource cleanup.
+
+Queued packets remain available for polling after a
+successful stop.
+
+A subsequent start begins a new session and discards
+any remaining packets from the previous session.
+
+Repeated successful stop calls are idempotent.
+
+### Lifecycle Error Handling
+
+Startup failures trigger an attempt to release owned
+Bluetooth resources.
+
+The original startup exception is preserved even if
+cleanup also fails.
+
+Scan termination, deactivation and IRQ cleanup failures
+are counted in scan_errors.
+
+When scan termination fails, deactivation is still
+attempted.
+
+If both scan termination and resource cleanup fail,
+the cleanup exception takes precedence during stop().
+
+Ownership is retained when deactivation or IRQ cleanup
+fails so that stop() can be retried.
+
+This recovery model assumes that no other Bluetooth
+consumer takes control while cleanup is outstanding.
+
+The receiver is not designed to preserve arbitrary
+handlers registered by other consumers on an inactive
+Bluetooth interface.
+
+Unexpected scan termination marks the receiver as not
+running and increments the scan error counter.
+
+Automatic restart scheduling and recovery backoff
+remain responsibilities of the future application
+controller.
+
+### IRQ Reference Cleanup
+
+Physical resource diagnostics identified retention of
+a stopped receiver through its registered bound IRQ
+handler.
+
+The diagnostic sequence demonstrated:
+
+- No cumulative receiver retention across repeated
+  create, start, stop and delete cycles.
+- An observed retained heap difference of 1,552 bytes
+  associated with the most recently registered receiver.
+- Recovery of 1,552 bytes after explicit IRQ detachment.
+
+The production shutdown implementation now detaches
+the IRQ handler after verified Bluetooth deactivation.
+
+The refined implementation passed automated cleanup
+tests and physical resource regression testing without
+requiring external IRQ detachment.
+
+The final functional regression recorded an increase
+of 1,536 bytes in free heap after deleting the stopped
+receiver.
+
+These are sampled heap observations, not exact object
+size measurements or proof of complete leak absence.
+
+### Receiver Diagnostic Statistics
+
+The get_stats() interface returns 17 fields.
+
+| Field | Meaning |
+|---|---|
+| advertisements_received | All received advertisement events |
+| rawv2_received | Structurally classified RAWv2 advertisements |
+| target_received | Accepted target advertisements before queue insertion |
+| other_ruuvi_received | Consistent non-target Ruuvi advertisements |
+| address_mismatches | Inconsistent address combinations |
+| malformed_packets | Malformed advertisements |
+| ignored_packets | Unsupported or unrelated advertisements |
+| decoded_packets | Successfully decoded queued packets |
+| decode_errors | Supported decoder exceptions |
+| new_measurements | Measurements returned by poll() |
+| duplicate_measurements | Consecutive duplicate sequences |
+| unavailable_sequences | Rejected unavailable sequence values |
+| scan_errors | Scan and lifecycle errors |
+| queue_capacity | Usable queue capacity |
+| queue_depth | Current queued packet count |
+| queue_overflows | Incoming packets rejected because the queue was full |
+| queue_high_watermark | Maximum observed queue occupancy |
+
+Statistics are reset for each new receiver session.
+
+Live snapshots may reflect ongoing callback activity.
+They are not guaranteed to be atomic across all fields.
+
+After reception stops and pending processing completes,
+the following accounting relationships apply:
+
+~~~text
+advertisements_received =
+    rawv2_received + malformed_packets + ignored_packets
+
+rawv2_received =
+    target_received + other_ruuvi_received + address_mismatches
+
+target_received =
+    decoded_packets + decode_errors + queue_overflows + queue_depth
+
+decoded_packets =
+    new_measurements + duplicate_measurements + unavailable_sequences
+~~~
+
+These relationships have been verified through automated
+tests and physical receiver diagnostics.
+
+### Production Receiver Validation Status
+
+The receiver has passed component-level desktop and
+physical MicroPython validation.
+
+The final automated test suite contains 107 tests,
+including 77 receiver-related tests, 15 configuration
+tests and 15 independent decoder tests.
+
+The 30-minute endurance test was completed before the
+final lifecycle and IRQ cleanup refinements.
+
+The refined receiver subsequently passed physical
+resource testing, a five-minute continuous reception
+test and three restart regression cycles.
+
+The complete application has not yet been integrated.
+Receiver behavior during simultaneous production DHT22
+acquisition and display rendering remains to be tested.
+
+Outdoor reception range and application-level signal
+loss recovery also remain pending.
+
+See [Hardware validation and testing](testing.md) for
+detailed test results.
 
 ## Ruuvi RAWv2 Decoder
 
@@ -339,35 +757,34 @@ hardware and display libraries.
 
 ## Sensor Identification
 
-The production application will accept measurements
-from the dedicated RuuviTag configured for this project.
+The production receiver accepts advertisements from
+the dedicated locally configured RuuviTag.
 
-Sensor identification will use the configured MAC
-address and the identity information available in
-the RAWv2 payload.
+Both the Bluetooth advertisement address and the
+embedded RAWv2 MAC address must match the target.
 
-The preliminary live tests required both the BLE
-advertisement address and the embedded RAWv2 MAC
-address to match the configured target identity.
+The implemented classifier rejects inconsistent
+identity combinations and malformed advertisements.
 
-The production receiver must preserve this filtering
-behavior and validate its handling of malformed
-or inconsistent advertisement data.
+Advertisements from unrelated Ruuvi identities are
+excluded before queue insertion and decoding.
 
-Advertisements from unrelated RuuviTags must not
-update the configured outdoor sensor state.
+Consecutive duplicate measurement sequences and
+unavailable sequence values are rejected during
+application-context packet processing.
 
-Repeated measurement sequence numbers must not
-artificially refresh measurement freshness.
+Normal sequence rollover is supported through
+comparison with the last accepted sequence.
 
-Sequence counter wraparound and sensor restart
-behavior must be considered during implementation.
+A changed sequence following a sensor restart can be
+accepted, but sensor restart detection and historical
+sequence ordering are not implemented.
 
 The dedicated RuuviTag was activated on 2026-12-15
 and named Pico Outdoor in Ruuvi Station.
 
-Preliminary live sensor identification and filtering
-have passed validation.
+Preliminary live identity validation and subsequent
+production receiver filtering have passed testing.
 
 The actual sensor MAC address must remain in local
 device configuration and must not be published in
@@ -376,23 +793,28 @@ the repository.
 MAC filtering provides sensor selection, not
 cryptographic authentication.
 
-Production configuration loading, duplicate handling,
-sequence wraparound and sensor restart behavior remain
-to be implemented and validated.
+The future application must update the outdoor sensor
+state only after accepting a valid new measurement.
 
 ## Measurement Validation
 
 All decoded measurements must be validated before
 updating the application sensor state.
 
-Validation will include:
+The implemented receiver and decoder already provide:
 
-- Expected payload length.
-- Supported data format.
-- Configured sensor identity.
-- Invalid RAWv2 sentinel values.
-- Physical measurement ranges.
-- Duplicate measurement detection where applicable.
+- Advertisement and payload structure validation.
+- Supported data format verification.
+- Configured sensor identity filtering.
+- RAWv2 unavailable-value conversion.
+- Consecutive duplicate sequence detection.
+
+The planned application validation layer will provide
+physical measurement range checks and sensor-specific
+acceptance rules for decoded values.
+
+Unavailable required measurements must be handled
+explicitly before updating valid sensor state.
 
 Sensor-specific validation rules will be maintained
 separately from display rendering.
@@ -701,28 +1123,98 @@ Memory management principles:
 - Evaluate garbage collection behavior during
   long-term operation.
 
-The initial test results do not establish the final
-application memory footprint or long-term stability.
+The production receiver uses bounded packet storage
+with 17 preallocated payload slots for 16 usable
+queue entries.
+
+The 30-minute receiver endurance test recorded:
+
+| Parameter | Result |
+|---|---:|
+| Initial free heap | 403472 bytes |
+| Minimum sampled post-GC heap | 402784 bytes |
+| Final free heap | 402896 bytes |
+| Maximum sampled reduction | 688 bytes |
+| Final heap reduction | 576 bytes |
+| Maximum queue occupancy | 2/16 |
+
+This test preceded the final lifecycle and IRQ
+cleanup refinements.
+
+Subsequent resource diagnostics identified and corrected
+retention of a stopped receiver through its IRQ handler.
+
+The final five-minute reception test and three restart
+cycles recorded a maximum queue occupancy of one.
+
+All three restart cycles produced identical sampled
+heap measurements.
+
+Deleting the stopped receiver increased free heap by
+1536 bytes during the final functional regression.
+
+A separate runtime cleanup check recorded 426880 bytes
+of free heap with Bluetooth inactive and an empty
+Pico filesystem.
+
+These measurements describe receiver-specific workloads.
+They exclude the production display framebuffer and
+simultaneous production DHT22 acquisition.
+
+The recorded checkpoints do not establish instantaneous
+peak allocation requirements, the final application
+memory footprint or complete memory leak absence.
 
 ## Configuration Management
 
-Default configuration will be maintained in config.py.
+Default receiver configuration is implemented in
+[src/config.py](../src/config.py).
 
-Device-specific settings will be maintained in
-config_local.py.
+| Configuration constant | Default |
+|---|---:|
+| BLE_SCAN_DURATION_MS | 0 (continuous) |
+| BLE_SCAN_INTERVAL_US | 30000 |
+| BLE_SCAN_WINDOW_US | 30000 |
+| BLE_SCAN_ACTIVE | False |
+| BLE_QUEUE_CAPACITY | 16 |
+| BLE_POLL_INTERVAL_MS | 50 |
 
-The local configuration file is excluded from Git
-version control.
+The polling interval is an application scheduling
+recommendation. The receiver does not schedule its
+own poll() calls.
 
-A public config_example.py file will document the
-supported configuration options.
+Device-specific sensor identity is maintained in
+src/config_local.py using the RUUVI_TARGET_MAC setting.
 
-Planned configuration parameters include:
+The local file is excluded from Git version control.
+
+The public template is available in
+[src/config_example.py](../src/config_example.py).
+
+The template contains a deliberately invalid placeholder
+identity that must be replaced before receiver startup.
+
+The configuration module validates colon-separated
+hexadecimal MAC address strings and converts them into
+six-byte address values.
+
+Invalid types, malformed addresses, reserved all-zero
+and all-ones addresses, and the public placeholder are
+rejected.
+
+Missing or incomplete local configuration is reported
+rather than silently accepting an arbitrary sensor.
+
+Package-relative desktop imports and direct MicroPython
+imports are supported.
+
+The import logic does not assume that MicroPython
+defines the __package__ global.
+
+Configuration parameters planned for later modules:
 
 - DHT22 GPIO.
 - DHT22 measurement interval.
-- Dedicated RuuviTag MAC address.
-- Bluetooth scanning parameters.
 - Sensor freshness thresholds.
 - Display refresh interval.
 - Display brightness.
@@ -802,11 +1294,12 @@ of this implementation.
 
 ## Testing Architecture
 
-Hardware-independent modules will be tested using
-desktop Python where practical.
+Hardware-independent modules are tested using desktop
+Python where practical.
 
-Hardware-specific behavior will be validated using
-reusable MicroPython diagnostic scripts.
+Hardware-specific behavior is validated separately on
+the physical Pico using reusable diagnostics and
+temporary development test scripts.
 
 | Directory | Purpose |
 |---|---|
@@ -815,35 +1308,61 @@ reusable MicroPython diagnostic scripts.
 | src/ | Production application |
 | tools/ | Development and deployment utilities |
 
-Implemented automated decoder tests include:
+The implemented desktop test suite contains:
 
-- Valid RAWv2 payload decoding.
-- Invalid payload lengths.
-- Unsupported data formats.
-- Invalid measurement sentinel values.
+| Test component | Tests |
+|---|---:|
+| RAWv2 decoder | 15 |
+| Configuration | 15 |
+| Advertisement classifier | 22 |
+| Packet queue | 15 |
+| Receiver functional behavior | 22 |
+| Receiver edge cases | 6 |
+| Lifecycle failure handling | 6 |
+| IRQ resource management | 6 |
+| Total | 107 |
 
-The independent decoder test suite contains 15 tests,
-all of which passed on desktop Python. The corresponding
-MicroPython diagnostic also passed all 15 functional
-test cases.
+All 107 tests passed the final desktop regression.
 
-Preliminary live reception, sensor identity filtering
-and duplicate detection were subsequently validated
-using temporary development scripts.
+The receiver tests use simulated Bluetooth interfaces,
+synthetic advertisements and an injectable monotonic
+clock.
+
+Fault injection covers scan startup and shutdown
+failures, unsuccessful deactivation, cleanup retries
+and IRQ detachment failures.
+
+These simulated failures do not establish identical
+behavior for every possible physical firmware fault.
+
+Physical validation includes:
+
+- MicroPython import compatibility.
+- Live target sensor reception.
+- Continuous RAWv2 decoding.
+- Deliberate queue saturation and recovery.
+- Repeated receiver startup and shutdown.
+- A 30-minute receiver endurance test.
+- IRQ reference retention diagnostics.
+- Resource cleanup regression testing.
+- Final five-minute continuous reception.
+- Three final restart regression cycles.
+
+The 30-minute test preceded the final lifecycle and
+IRQ cleanup refinements.
 
 Remaining planned automated tests include:
 
-- Measurement range validation.
-- Sensor identity filtering.
-- Duplicate sequence detection.
-- Sequence counter wraparound.
+- DHT22 acquisition and error handling.
+- Physical measurement range validation.
+- Independent sensor state management.
 - Freshness state transitions.
 - Monotonic timer wraparound handling.
 - Display inactivity timer behavior.
 - Button-triggered display wake-up state transitions.
 
-Hardware integration and long-term operation must
-be tested on the physical Pico.
+Complete application integration and long-term
+operation must be tested on the physical Pico.
 
 ## Implementation Roadmap
 
@@ -851,10 +1370,10 @@ be tested on the physical Pico.
 |---|---|
 | 1 | Preserve hardware diagnostics (completed) |
 | 2 | Implement RAWv2 decoder and automated tests (completed) |
-| 3 | Implement measurement validation |
-| 4 | Activate dedicated RuuviTag and validate live decoding (completed) |
-| 5 | Implement production Bluetooth receiver and filtering (next) |
-| 6 | Implement DHT22 acquisition |
+| 3 | Activate dedicated RuuviTag and validate live decoding (completed) |
+| 4 | Implement production Bluetooth receiver and filtering (completed) |
+| 5 | Implement DHT22 acquisition (next) |
+| 6 | Implement measurement validation |
 | 7 | Implement independent sensor states |
 | 8 | Implement freshness monitoring |
 | 9 | Implement application controller |
@@ -890,10 +1409,10 @@ and functionally validated.
 | Preliminary live RAWv2 decoding | Validated |
 | Preliminary sensor-specific MAC filtering | Validated |
 | Preliminary duplicate sequence detection | Validated |
-| Production BLE receiver integration | Pending |
-| Production MAC filtering | Pending |
+| Production BLE receiver and decoder integration | Validated at component level |
+| Production MAC filtering | Implemented and validated |
 | Physical measurement validation | Pending |
-| Production measurement sequence handling | Pending |
+| Production measurement sequence handling | Implemented and validated |
 | Sensor freshness monitoring | Pending |
 
 ### Module Interface
@@ -1006,41 +1525,38 @@ The decoder is not responsible for:
 - Network communication.
 - Persistent storage.
 
-### Planned Application Integration
+### Application Integration
 
 ~~~mermaid
 flowchart TD
-    A["BLE advertisement"] --> B["BLE receiver"]
+    A["BLE advertisement"] --> B["Production BLE receiver"]
     B --> C["Manufacturer, payload and target identity filtering"]
-    C --> D["RAWv2 decoder - implemented"]
-    D --> E["Decoded sensor identity verification"]
-    E --> F["Physical measurement validation"]
-    F --> G["Sequence and freshness handling"]
-    G --> H["Sensor state"]
-    H --> I["Display rendering"]
+    C --> Q["Bounded FIFO packet queue"]
+    Q --> D["RAWv2 decoder"]
+    D --> E["Measurement sequence filtering"]
+    E --> R["Measurement and reception metadata"]
+    R --> F["Planned physical measurement validation"]
+    F --> G["Planned sensor state and freshness"]
+    G --> I["Planned display rendering"]
 ~~~
 
-The diagram represents the planned production data
-flow. Only the independent RAWv2 decoder has been
-implemented and validated as an application module.
+The receiver, classifier, packet queue, decoder and
+sequence handling stages have been implemented and
+validated at component level.
 
-The earlier hardware diagnostics established BLE
-advertisement detection and display operation
-independently of this application architecture.
+The receiver copies accepted advertisement payloads
+before the Bluetooth callback returns.
 
-Subsequent temporary live tests demonstrated the
-reception, target filtering and decoding path using
-the implemented application decoder.
+The application polling context removes queued packets,
+decodes the owned payload and applies measurement
+sequence filtering.
 
-Production receiver integration and the remaining
-application data flow have not yet been implemented.
+The decoder remains independent of Bluetooth hardware
+and does not maintain persistent sensor state.
 
-Decoding is intended to occur outside the BLE IRQ
-callback. The receiver must retain a safe copy of
-the required advertisement data before processing.
-
-The decoder itself does not maintain persistent
-sensor state.
+The remaining application data flow, including physical
+measurement validation, sensor state, freshness and
+display rendering, has not yet been implemented.
 
 ### Source Reuse and MicroPython Compatibility
 
@@ -1108,16 +1624,17 @@ are documented in:
 
 ### Remaining Integration Work
 
-Preliminary live RAWv2 payload reception and dedicated
-sensor identity verification have passed validation.
+Production BLE reception, local sensor configuration,
+target identity filtering, bounded packet ownership
+management and duplicate handling have passed
+component-level validation.
 
 The next implementation stage will establish the
-production BLE receiver, local sensor configuration
-and safe packet ownership management.
+production DHT22 acquisition module.
 
-Physical measurement validation, production duplicate
-handling, sensor state management and freshness
-monitoring will be implemented in subsequent stages.
+Physical measurement validation, sensor state management
+and freshness monitoring will be implemented in
+subsequent stages.
 
 Display integration, inactivity power saving and
 button-triggered wake-up remain planned functionality.
