@@ -2959,6 +2959,363 @@ under development.
 The next implementation stage is the production
 DHT22 acquisition module.
 
+## Production DHT22 Acquisition Validation
+
+Validation date: 2026-12-17.
+
+This section records the production DHT22 acquisition
+validation and simultaneous operation with the
+production BLE receiver.
+
+Earlier diagnostic and BLE-only results are retained
+without replacing their historical test counts.
+
+### T39 - Desktop DHT22 Automated Validation
+
+| Test group | Tests |
+| --- | ---: |
+| Initialization | 8 |
+| Configuration | 8 |
+| Scheduling | 10 |
+| Measurement data | 5 |
+| Communication errors | 8 |
+| Unexpected exceptions | 6 |
+| Recovery | 5 |
+| Tick wraparound | 4 |
+| Statistics | 4 |
+| Instance isolation | 2 |
+| **Total** | **60** |
+
+The permanent tests use injected clocks and simulated
+DHT22 sensors. They do not require physical hardware.
+
+The complete desktop regression contains:
+
+| Module | Tests |
+| --- | ---: |
+| BLE receiver | 77 |
+| Configuration | 22 |
+| DHT22 acquisition | 60 |
+| RAWv2 decoder | 15 |
+| **Total** | **174** |
+
+All 174 tests passed the final Windows regression.
+
+Passing unit tests do not establish complete branch
+coverage or physical hardware coverage.
+
+### T40 - Measurement Interval Boundary Correction
+
+The initial scheduler accepted excessively long
+measurement intervals.
+
+On the target MicroPython firmware, the tick period was
+1073741824 ms and the maximum positive tick difference
+was 536870911 ms.
+
+An interval at or beyond the half-period could prevent
+subsequent scheduled measurements.
+
+A maximum configured interval of 3600000 ms was added.
+
+The corrected implementation accepts the minimum,
+default and maximum supported intervals and rejects
+values outside the supported range.
+
+Two initial automated source-edit attempts failed
+because their replacement anchors were not unique.
+Neither failed attempt wrote production files.
+
+The corrected source-edit procedure validated exact
+anchors and prepared all changes before writing.
+
+The subsequent 25-test temporary functional regression
+and 114-test permanent regression passed.
+
+### T41 - MicroPython Compatibility and Recovery
+
+The target firmware reported:
+
+- Pimoroni firmware version 3.4.0.
+- MicroPython v1.29.0-2.
+- Raspberry Pi Pico 2 W target.
+- Native machine, DHT and monotonic timing interfaces.
+
+An initial compatibility test used an incorrect
+configuration constant name and stopped with an
+ImportError. The test was corrected without modifying
+production behavior.
+
+The corrected tests verified native sensor construction,
+startup timing, recurring intervals, wraparound behavior,
+independent snapshots and simulated acquisition.
+
+A separate native DHT driver probe used an injected
+buffer reader to generate valid and invalid checksums.
+
+The invalid checksum produced an exact plain
+`Exception` with arguments `("checksum error",)`.
+
+The production module was corrected to handle this
+specific native error in addition to `OSError`.
+
+The subsequent 21-case MicroPython validation passed,
+including recovery through the native DHT driver with
+the injected buffer reader.
+
+The original buffer reader was restored after testing.
+
+These compatibility and fault injection tests did not
+perform physical DHT22 measurements.
+
+Repeated simulated acquisition and resource lifecycle
+tests were also completed before physical validation.
+
+### T42 - Standalone Physical DHT22 Validation
+
+#### Initial Failed Run
+
+The initial standalone production test completed
+40 attempts without a successful measurement.
+
+The production module handled the communication
+failures without an unhandled exception.
+
+The operator subsequently identified disconnected
+sensor wires.
+
+The connections were restored and the same test was
+executed again without modifying production software.
+
+#### Successful Retest
+
+| Metric | Initial run | Retest |
+| --- | ---: | ---: |
+| Attempts | 40 | 40 |
+| Successful measurements | 0 | 40 |
+| Communication failures | 40 | 0 |
+
+The successful retest is accepted. The initial failed
+run remains part of the diagnostic history.
+
+### T43 - Combined DHT22 and BLE Physical Validation
+
+Both production acquisition modules were executed
+together on the physical Pico.
+
+The display framebuffer was not initialized.
+
+#### Combined Test Configuration
+
+| Phase | Duration | DHT22 interval |
+| --- | ---: | ---: |
+| CO01 normal acquisition | 120 s | 10 s |
+| CO02 minimum interval | 120 s | 2 s |
+| CO03 endurance | 1800 s | 10 s |
+| CO04 lifecycle cycle 1 | 20 s | 10 s |
+| CO05 lifecycle cycle 2 | 20 s | 10 s |
+| CO06 lifecycle cycle 3 | 20 s | 10 s |
+
+The planned active test duration was 2100 seconds.
+
+The complete device test took approximately 35 minutes
+and 23 seconds, including lifecycle overhead.
+
+#### Combined Physical Results
+
+| Phase | DHT22 successful | BLE advertisements | New Ruuvi measurements | Result |
+| --- | ---: | ---: | ---: | --- |
+| CO01 | 12 | 5395 | 47 | PASS |
+| CO02 | 59 | 5522 | 46 | PASS |
+| CO03 | 180 | 74252 | 692 | PASS |
+| CO04 | 2 | 831 | 8 | PASS |
+| CO05 | 2 | 850 | 8 | PASS |
+| CO06 | 2 | 862 | 8 | PASS |
+| **Total** | **257** | **87712** | **809** | **PASS** |
+
+All 257 DHT22 attempts succeeded.
+
+The minimum interval phase completed 59 attempts.
+Scheduling uses actual attempt start times rather
+than forcing a fixed number of measurements.
+
+No catch-up attempts were required or performed.
+
+All six phases passed their predefined acceptance
+criteria.
+
+#### Combined Error and Queue Statistics
+
+| Metric | Result |
+| --- | ---: |
+| DHT22 communication errors | 0 |
+| DHT22 range errors | 0 |
+| DHT22 early attempt errors | 0 |
+| Invalid Ruuvi measurements | 0 |
+| BLE decoding errors | 0 |
+| BLE queue overflows | 0 |
+| Maximum queue high watermark | 2 |
+| Queue capacity | 16 |
+| Empty reported measurement windows | 0 |
+
+Diagnostic counter accounting passed.
+
+The maximum observed queue utilization was 12.5 percent.
+
+#### Acquisition Timing
+
+| Metric | CO01 | CO02 | CO03 |
+| --- | --- | --- | --- |
+| DHT22 acquisition duration | 271-273 ms | 271-274 ms | 271-273 ms |
+| Mean Ruuvi measurement gap | 2542 ms | 2598 ms | 2602 ms |
+| Queue high watermark | 1 | 1 | 2 |
+| Estimated missing sequences | 0 | 1 | 9 |
+
+The synchronous DHT22 acquisition did not cause an
+observed queue overflow or loss of acquisition
+functionality under the tested conditions.
+
+### T44 - Combined Thirty-Minute Endurance Validation
+
+The continuous CO03 phase completed 180 successful
+DHT22 measurements and 692 new RuuviTag measurements.
+
+#### Recorded Measurement Checkpoints
+
+| Elapsed minutes | DHT22 successful | New Ruuvi measurements |
+| --- | ---: | ---: |
+| 5 | 30 | 116 |
+| 10 | 60 | 231 |
+| 15 | 90 | 347 |
+| 20 | 120 | 462 |
+| 25 | 150 | 576 |
+| 30, final result | 180 | 692 |
+
+The final row is the phase completion result rather
+than a separate periodic report.
+
+Each five-minute interval produced 30 DHT22 measurements
+and approximately 114 to 116 new RuuviTag measurements.
+
+#### Sequence Reception Assessment
+
+The endurance phase received 692 new measurements with
+nine estimated missing sequence values.
+
+The estimated sequence reception ratio was 692/701,
+or approximately 98.72 percent.
+
+The earlier BLE-only endurance test received 695/701,
+or approximately 99.14 percent.
+
+These are separate observations under different test
+conditions. Their difference does not establish a
+causal effect from DHT22 acquisition.
+
+BLE advertisement delivery is not guaranteed.
+
+#### Endurance Heap Observations
+
+| Checkpoint | Free heap, bytes |
+| --- | ---: |
+| Active start | 395648 |
+| 5 minutes | 395264 |
+| 10 minutes | 395088 |
+| 15 minutes | 395104 |
+| 20 minutes | 395088 |
+| 25 minutes | 395104 |
+| Before final stop | 395040 |
+
+The sampled free heap reduction from active start to
+final stop was 608 bytes, approximately 0.154 percent.
+
+The reported observations stabilized after the initial
+portion of the test.
+
+The observations do not establish the instantaneous
+maximum allocation or prove absence of all memory leaks.
+
+### T45 - Combined Resource Lifecycle and Final Regression
+
+Each physical phase created fresh acquisition module
+instances and stopped the BLE receiver before returning.
+
+| Phase | Free heap after function return |
+| --- | ---: |
+| CO01 | 398304 |
+| CO02 | 398304 |
+| CO03 | 398304 |
+| CO04 | 398304 |
+| CO05 | 398304 |
+| CO06 | 398288 |
+
+The first-to-last difference was 16 bytes.
+
+No progressive resource retention was evident in these
+sampled observations.
+
+The lifecycle cycles restarted the acquisition modules,
+not the complete Pico power supply.
+
+#### Final Acceptance
+
+| Check | Result |
+| --- | --- |
+| Physical phases | 6/6 PASS |
+| Combined DHT22 measurements | 257/257 PASS |
+| Counter consistency | PASS |
+| Sampled heap trend | PASS |
+| Bluetooth inactive after cleanup | PASS |
+| Pico filesystem empty | PASS |
+| Independent cleanup free heap | 426880 bytes |
+| Desktop regression | 174/174 PASS |
+| Source integrity | 6/6 PASS |
+| Private configuration protection | PASS |
+| Device, cleanup and regression exit codes | 0, 0, 0 |
+
+### Cross-Platform Development Validation
+
+The intermediate production DHT22 revision was cloned
+and validated on Ubuntu 24.04 LTS.
+
+The Ubuntu environment used Python 3.12.3 and an isolated
+virtual environment with mpremote 1.29.0.
+
+The intermediate 114-test regression passed.
+
+The private configuration was transferred separately,
+remained ignored by Git and was functionally validated.
+
+The Pico was not enumerated by the Ubuntu USB host.
+Several cable and port combinations were attempted.
+
+A charge-only cable was suspected but not conclusively
+identified as the cause.
+
+Physical validation continued on Windows using the
+previously working USB connection.
+
+The final 174-test revision has been validated on
+Windows. Its complete Ubuntu regression remains pending.
+
+### Production DHT22 Validation Limitations
+
+The completed validation does not establish:
+
+- Absolute accuracy against a calibrated reference.
+- Unlimited memory stability.
+- Guaranteed reception of every BLE advertisement.
+- Complete production display and button integration.
+- Standalone boot and power interruption recovery.
+- Final device power consumption.
+- Final application-level measurement validation.
+
+The production DHT22 acquisition and combined BLE
+operation are accepted for the next development stage.
+
+Measurement validation is the next implementation
+priority.
+
 ## Planned Display Power-Saving Validation
 
 The display must automatically become blank after

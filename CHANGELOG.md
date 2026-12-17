@@ -4,6 +4,92 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Production DHT22 Acquisition - 2026-12-17
+
+#### Added
+
+- Production `DHT22Sensor` acquisition module.
+- Centralized GPIO and measurement interval configuration.
+- Two-second initial stabilization delay.
+- Default ten-second measurement interval.
+- Supported interval range from 2000 to 3600000 ms.
+- Wraparound-safe monotonic measurement scheduling.
+- Independent measurement and diagnostic snapshots.
+- Injectable sensor and timing dependencies for testing.
+- Sixty permanent DHT22 unit tests in ten test classes.
+- Seven additional configuration tests compared with the
+  previous BLE receiver release.
+
+#### Fixed
+
+- Rejection of excessively long measurement intervals
+  that could exceed the valid monotonic tick difference
+  range and prevent subsequent scheduled measurements.
+- Native MicroPython DHT22 checksum error handling.
+- Preservation of unexpected exceptions instead of
+  treating every exception as a recoverable sensor error.
+
+#### Validated
+
+- Final Windows desktop regression: 174/174 tests passed.
+- Native MicroPython sensor construction and timing APIs.
+- Simulated measurement scheduling and tick wraparound.
+- Communication error handling and subsequent recovery.
+- Native checksum exception behavior using an injected
+  DHT buffer reader.
+- Repeated simulated acquisition and resource lifecycle
+  regression.
+- Standalone physical DHT22 measurements: 40/40 passed.
+- Combined DHT22 and BLE validation: six physical phases.
+- Combined DHT22 measurements: 257/257 successful.
+- Combined BLE advertisements received: 87,712.
+- Combined new RuuviTag measurements: 809.
+- Thirty-minute continuous combined sensor operation.
+- Zero BLE queue overflows during combined validation.
+- Maximum observed queue high watermark: two of sixteen.
+- Stable sampled heap observations and successful
+  independent runtime cleanup.
+
+#### Development Environment
+
+- Windows Python 3.13.16 and mpremote 1.29.0.
+- Ubuntu 24.04 LTS development environment prepared
+  using Python 3.12.3 and an isolated virtual environment.
+- Intermediate 114-test revision validated on Ubuntu.
+- Physical USB validation continued on Windows because
+  the Pico was not enumerated by the Ubuntu USB host.
+
+#### Diagnostic History
+
+- Initial standalone production hardware validation
+  failed all 40 DHT22 attempts while sensor wires were
+  disconnected.
+- Reconnecting the wires restored all 40 measurements
+  without a production software change.
+- The failed run and successful retest are retained as
+  separate validation results.
+- The exact cause of the Ubuntu USB enumeration problem
+  was not conclusively established.
+
+#### Documentation
+
+- Updated production status, DHT22 architecture,
+  measurement scheduling and error contracts.
+- Recorded desktop, MicroPython, physical and combined
+  sensor validation results.
+- Documented resource observations and limitations.
+- Advanced the implementation roadmap to measurement
+  validation.
+
+#### Pending
+
+- Production measurement range validation.
+- Independent sensor state and freshness monitoring.
+- Display, button and status LED modules.
+- Complete standalone application integration.
+- Absolute sensor accuracy and power consumption
+  measurements.
+
 ### Production Bluetooth LE Receiver - 2026-12-16
 
 #### Added

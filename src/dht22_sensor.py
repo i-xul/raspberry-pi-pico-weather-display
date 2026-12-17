@@ -132,7 +132,16 @@ class DHT22Sensor:
             self._sensor.measure()
             temperature = self._sensor.temperature()
             humidity = self._sensor.humidity()
-        except OSError:
+        except Exception as error:
+            # MicroPython DHT uses a plain Exception for checksum errors.
+            # Propagate all other unexpected exceptions unchanged.
+            if not isinstance(error, OSError):
+                if not (
+                    type(error) is Exception
+                    and error.args == ("checksum error",)
+                ):
+                    raise
+
             self._stats["measurement_errors"] += 1
             self._stats["consecutive_errors"] += 1
             return None

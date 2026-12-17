@@ -216,25 +216,204 @@ validated for complete production operation.
 
 ## DHT22 Acquisition
 
-The DHT22 driver is responsible for:
+The production acquisition module is implemented in
+[`src/dht22_sensor.py`](../src/dht22_sensor.py).
 
-- Initializing GPIO GP2.
-- Performing scheduled measurements.
-- Reading temperature and relative humidity.
-- Handling communication timeouts.
-- Returning measurement results to the application.
-- Reporting acquisition failures.
+Its responsibility is to obtain scheduled indoor
+temperature and humidity measurements while keeping
+measurement acquisition separate from application-level
+validation, sensor state and display rendering.
 
-The sensor must be allowed to stabilize after power-up.
+### Hardware and Configuration
 
-Measurements must respect the minimum two-second
-sampling interval.
+| Parameter | Configuration constant | Value |
+| --- | --- | --- |
+| Data GPIO | `DHT22_PIN` | 2 |
+| Default interval | `DHT22_MEASUREMENT_INTERVAL_MS` | 10000 ms |
+| Minimum interval | `DHT22_MIN_INTERVAL_MS` | 2000 ms |
+| Maximum interval | `DHT22_MAX_INTERVAL_MS` | 3600000 ms |
 
-A failed measurement must not overwrite the latest
-valid measurement or refresh its timestamp.
+The default sensor is constructed using the native
+MicroPython `dht.DHT22(machine.Pin(pin))` interface.
 
-Repeated failures must not stop Bluetooth reception
-or display updates.
+The Grove module is supplied from the Pico 3.3 V rail.
+The sensor module includes a data pull-up and local
+decoupling components.
+
+### Public Interface
+
+```python
+from dht22_sensor import DHT22Sensor
+
+sensor = DHT22Sensor()
+measurement = sensor.poll()
+statistics = sensor.get_stats()
+```
+
+The constructor accepts optional `pin`, `interval_ms`,
+`sensor`, `clock` and `ticks_diff` arguments.
+
+Injected dependencies allow deterministic desktop
+testing without importing physical hardware drivers.
+
+The constructor validates configuration and the sensor
+interface. It does not initiate a measurement.
+
+### Measurement Scheduling
+
+The initial measurement is permitted two seconds after
+construction, independently of the configured recurring
+measurement interval.
+
+Subsequent attempts are scheduled from the actual start
+time of the previous attempt, including failed attempts.
+
+The scheduler uses `time.ticks_ms()` and
+`time.ticks_diff()` by default. It does not compare
+absolute tick values directly.
+
+The configured one-hour maximum interval is comfortably
+below the positive tick difference limit observed on
+the target firmware.
+
+The application must continue polling regularly. Tick
+difference arithmetic is not intended to reconstruct
+arbitrarily long periods during which polling is suspended.
+
+```mermaid
+flowchart TD
+    A["Poll DHT22 sensor"] --> B{"Measurement due?"}
+    B -->|No| C["Return None"]
+    B -->|Yes| D["Record attempt start"]
+    D --> E["Measure and read sensor"]
+    E --> F{"Acquisition outcome"}
+    F -->|Success| G["Record completion timestamp"]
+    G --> H["Return new measurement"]
+    F -->|Expected communication error| I["Update error counters"]
+    I --> C
+    F -->|Unexpected exception| J["Propagate exception"]
+```
+
+There are no catch-up measurements and no immediate
+retries following communication failures.
+
+Polling does not sleep while waiting for the next
+measurement. The underlying hardware acquisition is
+synchronous.
+
+### Measurement Data Contract
+
+A successful measurement returns a new dictionary:
+
+```python
+{
+    "temperature": 23.5,
+    "humidity": 42.0,
+    "received_ms": 2025,
+}
+```
+
+The values above are illustrative, not a recorded
+physical measurement.
+
+| Field | Meaning |
+| --- | --- |
+| `temperature` | Raw sensor temperature in degrees Celsius |
+| `humidity` | Raw relative humidity in percent |
+| `received_ms` | Monotonic tick timestamp after acquisition |
+
+`None` indicates either that a measurement is not due
+or that an expected communication failure occurred.
+
+Identical temperature and humidity values from separate
+successful acquisitions remain distinct measurements.
+
+The module does not reject physically implausible
+values, maintain the last accepted application
+measurement or determine freshness. Those responsibilities
+belong to subsequent application modules.
+
+### Communication Error Handling
+
+Expected recoverable errors include:
+
+- `OSError` and its subclasses.
+- An exact plain `Exception` with arguments equal to
+  `("checksum error",)`.
+
+The second exception form was verified using the native
+DHT driver on the target MicroPython firmware with an
+injected buffer reader.
+
+Other exception types, checksum-like messages with
+different arguments, and unexpected runtime failures
+are propagated unchanged.
+
+`KeyboardInterrupt` and `SystemExit` are not suppressed.
+
+A failed communication attempt preserves the previous
+successful measurement timestamp. The next attempt
+remains subject to the configured interval.
+
+### Diagnostic Statistics
+
+| Counter or timestamp | Meaning |
+| --- | --- |
+| `measurement_attempts` | Number of started attempts |
+| `successful_measurements` | Number of successful acquisitions |
+| `measurement_errors` | Expected communication failures |
+| `consecutive_errors` | Expected failures since the last success |
+| `last_attempt_ms` | Most recent attempt start, or None |
+| `last_success_ms` | Most recent successful completion, or None |
+
+Statistics are returned as independent dictionary
+snapshots.
+
+An unexpected propagated exception increments the
+attempt counter but does not increment the expected
+communication error counter.
+
+Consequently, attempt accounting is expected to balance
+between successes and communication errors during
+normal acquisition, but not necessarily after an
+unexpected exception has propagated.
+
+### Combined Sensor Scheduling
+
+The production BLE receiver and DHT22 module were
+validated together using a cooperative polling loop.
+
+The loop period is not a hard real-time guarantee:
+synchronous DHT22 acquisition temporarily delays
+application execution.
+
+Successful physical DHT22 acquisitions occupied
+approximately 271 to 274 ms during combined testing.
+
+The BLE receiver retained its bounded 16-packet queue.
+The maximum observed queue high watermark was two
+packets, with zero overflows.
+
+No queue capacity increase was required.
+
+### Production DHT22 Validation Status
+
+| Validation | Result |
+| --- | --- |
+| Permanent DHT22 unit tests | 60/60 PASS |
+| Complete desktop regression | 174/174 PASS |
+| Standalone physical measurements | 40/40 PASS |
+| Combined physical test phases | 6/6 PASS |
+| Combined DHT22 measurements | 257/257 PASS |
+| Combined new RuuviTag measurements | 809 |
+| Continuous combined endurance | 30 minutes |
+
+The production acquisition modules are ready for
+measurement validation and sensor state integration.
+
+Complete display integration, long-term standalone
+operation and calibrated accuracy validation remain
+outside the completed acquisition validation scope.
 
 ## Bluetooth LE Reception
 
@@ -795,6 +974,31 @@ cryptographic authentication.
 
 The future application must update the outdoor sensor
 state only after accepting a valid new measurement.
+
+## Combined Production Sensor Validation
+
+The DHT22 acquisition and BLE receiver modules have
+completed simultaneous physical validation.
+
+The earlier BLE-only results remain valid historical
+measurements. Statements in those records about pending
+DHT22 coexistence describe the earlier validation scope.
+
+The combined test completed 257 successful DHT22
+measurements and 809 new RuuviTag measurements across
+six physical phases.
+
+The continuous 30-minute phase completed 180 DHT22
+measurements and 692 new RuuviTag measurements.
+
+Sampled heap observations stabilized during the
+endurance phase. Independent cleanup returned free
+heap to 426,880 bytes.
+
+The next implementation stage is measurement validation.
+The full application, display framebuffer, freshness
+monitoring and user input have not yet been validated
+together with both production acquisition modules.
 
 ## Measurement Validation
 
@@ -1372,7 +1576,7 @@ operation must be tested on the physical Pico.
 | 2 | Implement RAWv2 decoder and automated tests (completed) |
 | 3 | Activate dedicated RuuviTag and validate live decoding (completed) |
 | 4 | Implement production Bluetooth receiver and filtering (completed) |
-| 5 | Implement DHT22 acquisition (next) |
+| 5 | Implement DHT22 acquisition (completed) |
 | 6 | Implement measurement validation |
 | 7 | Implement independent sensor states |
 | 8 | Implement freshness monitoring |

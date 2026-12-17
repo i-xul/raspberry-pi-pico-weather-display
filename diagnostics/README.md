@@ -1411,6 +1411,208 @@ measurement validation, sensor state and freshness management,
 display rendering, button handling, display power saving,
 automatic startup and complete standalone application testing.
 
+## Production DHT22 Acquisition Diagnostics
+
+The production acquisition module is implemented in
+[`src/dht22_sensor.py`](../src/dht22_sensor.py).
+
+The earlier standalone diagnostic scripts remain
+available for basic hardware troubleshooting.
+
+The production module validation additionally covers
+scheduling, exception handling, diagnostic statistics,
+resource behavior and coexistence with BLE reception.
+
+### Desktop Regression
+
+From the repository root:
+
+```shell
+python -m unittest discover -s tests -v
+```
+
+The complete suite contains 174 tests, including
+60 dedicated DHT22 acquisition tests.
+
+The desktop tests use simulated sensors and clocks.
+They do not require a connected Pico.
+
+### Physical Connection Troubleshooting
+
+| Symptom | Diagnostic action |
+| --- | --- |
+| All measurements fail | Check power, ground and GP2 data connections |
+| Intermittent communication errors | Inspect connector retention and wiring |
+| Repeated checksum errors | Inspect wiring and supply stability |
+| No immediate startup measurement | Allow the two-second stabilization delay |
+| Poll returns None | Inspect attempt and communication error counters |
+| Unexpected exception | Investigate the original exception |
+
+Disconnect power before modifying the physical wiring.
+
+The Grove DHT22 sensor is supplied from 3.3 V and uses
+GP2 for its data connection.
+
+### Recorded Wiring Failure and Recovery
+
+The initial production physical validation completed
+40 unsuccessful measurement attempts.
+
+The acquisition module remained operational and counted
+the communication failures.
+
+Disconnected sensor wires were subsequently identified
+and reconnected.
+
+The unchanged physical test then completed all
+40 measurements successfully.
+
+| Metric | Initial run | Retest |
+| --- | ---: | ---: |
+| Attempts | 40 | 40 |
+| Successful measurements | 0 | 40 |
+| Communication failures | 40 | 0 |
+| Production code changes | 0 | 0 |
+
+The failed run is retained because it demonstrates
+recoverable communication error behavior as well as
+the importance of reliable physical connections.
+
+### Native Checksum Error Investigation
+
+The native MicroPython DHT driver was investigated
+after the initial production exception handling review.
+
+The driver exposed a native buffer-reading function.
+Its source file could not be opened from the runtime
+filesystem.
+
+A temporary injected buffer reader supplied valid
+and invalid checksum data to the native DHT class.
+
+The invalid checksum raised:
+
+```text
+Exception: checksum error
+```
+
+The exception was an exact plain `Exception`, not an
+`OSError`, and its argument tuple contained the single
+string `checksum error`.
+
+The production module was updated to recognize this
+specific recoverable failure without suppressing
+unrelated exceptions.
+
+The original native buffer reader was restored after
+testing.
+
+No physical measurements were performed by the
+checksum injection probe.
+
+### Scheduler Boundary Diagnostics
+
+The target tick period was measured as 1073741824 ms.
+
+The initial unrestricted maximum measurement interval
+could exceed the valid positive tick difference range.
+
+The production interval range is now restricted to
+2000 through 3600000 ms.
+
+Startup, normal recurring and maximum interval
+wraparound tests passed.
+
+The scheduler must still be polled regularly and is
+not designed to reconstruct arbitrarily long periods
+without polling.
+
+### Combined Sensor Diagnostics
+
+The production DHT22 and BLE modules completed six
+physical test phases, including a continuous
+30-minute endurance phase.
+
+| Diagnostic metric | Result |
+| --- | ---: |
+| Successful DHT22 measurements | 257/257 |
+| BLE advertisements | 87712 |
+| New RuuviTag measurements | 809 |
+| DHT22 communication errors | 0 |
+| BLE decoding errors | 0 |
+| BLE queue overflows | 0 |
+| Queue high watermark | 2/16 |
+
+Successful DHT22 acquisition occupied approximately
+271 to 274 ms.
+
+No increase in BLE queue capacity was required.
+
+### Resource and Cleanup Diagnostics
+
+The combined endurance phase started with 395648 bytes
+of free heap and ended before receiver shutdown with
+395040 bytes.
+
+The sampled difference was 608 bytes.
+
+The six phase-return heap observations differed by
+only 16 bytes between the first and final phases.
+
+Independent cleanup confirmed:
+
+- Bluetooth inactive.
+- Empty Pico filesystem.
+- Free heap of 426880 bytes.
+- Temporary host test file removed.
+- Production source files unchanged during testing.
+
+These observations support resource stability under
+the tested conditions but do not prove unlimited
+memory stability.
+
+### Ubuntu USB Enumeration Investigation
+
+The intermediate development revision was successfully
+cloned and tested on Ubuntu 24.04 LTS.
+
+The Python environment, mpremote installation, local
+configuration and serial group membership were prepared.
+
+The Pico did not enumerate through the tested Ubuntu
+USB connections, including an attempted BOOTSEL
+connection.
+
+No corresponding USB device was observed.
+
+A charge-only USB cable was suspected, but the cause
+was not conclusively established.
+
+No firmware replacement or USB driver modification was
+required to continue testing on Windows.
+
+The known working Windows connection was retained
+for physical validation.
+
+### Production Diagnostic Scope
+
+The temporary production validation scripts were
+executed from the host and removed after testing.
+
+They are not additional permanent diagnostic files
+in this repository.
+
+The permanent unit tests and existing hardware
+diagnostic scripts remain available for reproduction
+of their respective test scopes.
+
+The full combined production test results are recorded
+in [the validation documentation](../docs/testing.md).
+
+Display integration, application freshness behavior,
+calibrated sensor accuracy and final power consumption
+remain pending.
+
 ## Planned Display Power-Saving Diagnostics
 
 Future diagnostics must verify the five-minute display

@@ -51,9 +51,12 @@ start and stop cycles, a 30-minute endurance test,
 lifecycle fault injection and final hardware regression
 testing.
 
-The DHT22 application module, measurement validation,
-freshness monitoring, display integration and standalone
-application runtime remain under development.
+The production DHT22 acquisition module is implemented
+and validated together with the production BLE receiver.
+Measurement validation, sensor state management,
+freshness monitoring, display rendering, user input,
+power-saving behavior and complete standalone application
+integration remain under development.
 
 Long-term reliability testing of the complete application
 remains pending.
@@ -518,7 +521,7 @@ design and application integration.
 
 ### Remaining Application Development
 
-- Production DHT22 acquisition module.
+- Measurement validation for both production sensor modules.
 - Measurement validation.
 - Independent sensor state management.
 - Measurement freshness monitoring.
@@ -534,6 +537,109 @@ design and application integration.
 The production BLE receiver has been validated as an
 individual application component. The complete standalone
 weather display application is not yet ready for deployment.
+
+## Production DHT22 Acquisition
+
+The production indoor sensor module is implemented in
+[`src/dht22_sensor.py`](src/dht22_sensor.py).
+
+The `DHT22Sensor` class provides scheduled temperature
+and humidity measurements through the native MicroPython
+DHT22 driver. It operates independently of the Bluetooth
+receiver and does not require network connectivity.
+
+### DHT22 Configuration
+
+| Parameter | Value |
+| --- | --- |
+| Sensor | Grove DHT22 / AM2302 |
+| Data GPIO | GP2 |
+| Supply voltage | 3.3 V |
+| Initial stabilization delay | 2 seconds |
+| Default measurement interval | 10 seconds |
+| Minimum measurement interval | 2 seconds |
+| Maximum measurement interval | 3600 seconds |
+
+Measurements are scheduled from the actual start of
+each attempt. Missed intervals do not cause catch-up
+measurements.
+
+Expected communication failures are counted without
+terminating acquisition. Both native `OSError` failures
+and the verified MicroPython checksum exception are
+handled. Unexpected exceptions remain visible to the
+application.
+
+Polling does not sleep while waiting for the next
+scheduled measurement. Physical acquisition itself is
+synchronous and occupied approximately 271 to 274 ms
+during successful combined hardware validation.
+
+### DHT22 and Combined Sensor Validation
+
+| Validation | Result |
+| --- | --- |
+| Permanent DHT22 unit tests | 60/60 PASS |
+| Complete desktop regression | 174/174 PASS |
+| Standalone physical DHT22 measurements | 40/40 PASS |
+| Combined physical sensor phases | 6/6 PASS |
+| Combined DHT22 measurements | 257/257 PASS |
+| Received BLE advertisements | 87,712 |
+| New RuuviTag measurements | 809 |
+| BLE queue overflows | 0 |
+| Maximum observed queue utilization | 2/16 |
+| Continuous combined endurance test | 30 minutes |
+| Independent cleanup free heap | 426,880 bytes |
+
+The combined test included normal acquisition, the minimum
+DHT22 measurement interval, a continuous endurance test,
+and three fresh sensor-module lifecycle cycles.
+
+No DHT22 communication errors, measurement range errors,
+early measurement attempts, BLE decoding errors or queue
+overflows were observed in the successful combined test.
+
+The earlier failed standalone hardware run is retained
+in the validation history. All 40 attempts failed while
+sensor connections were loose. Reconnecting the wires
+restored 40 successful measurements without changing
+production software.
+
+### Current Automated Test Inventory
+
+| Test module | Tests |
+| --- | ---: |
+| BLE receiver | 77 |
+| Configuration | 22 |
+| DHT22 acquisition | 60 |
+| RAWv2 decoder | 15 |
+| **Total** | **174** |
+
+Run the complete desktop test suite from the repository root:
+
+```shell
+python -m unittest discover -s tests -v
+```
+
+### Next Application Development Stage
+
+Production DHT22 acquisition and simultaneous production
+BLE reception have now been validated.
+
+The next development stage is measurement validation,
+followed by independent sensor state management,
+freshness monitoring, display rendering, button handling,
+display power saving and complete standalone application
+integration.
+
+The successful combined sensor test did not initialize
+the display framebuffer. Full production application
+integration remains pending.
+
+See [system architecture](docs/architecture.md),
+[validation results](docs/testing.md), and
+[diagnostic documentation](diagnostics/README.md)
+for implementation details and recorded limitations.
 
 ## Planned Features
 
