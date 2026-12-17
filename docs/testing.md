@@ -3313,8 +3313,186 @@ The completed validation does not establish:
 The production DHT22 acquisition and combined BLE
 operation are accepted for the next development stage.
 
-Measurement validation is the next implementation
-priority.
+Measurement validation was the next implementation priority
+at the conclusion of the DHT22 validation stage.
+Its completed validation is documented below.
+
+## Production Measurement Validation
+
+Validation date: 2026-12-17.
+
+This section records the production measurement validation
+stage. Earlier test counts remain historical results
+and are not replaced with the latest regression count.
+
+### T46 - Desktop Measurement Validation
+
+| Test class | Tests | Result |
+| --- | --- | --- |
+| TestDHT22Validation | 16 | PASS |
+| TestRuuviValidation | 27 | PASS |
+| TestValidationIntegration | 8 | PASS |
+| Total validation tests | 51 | PASS |
+| Additional configuration tests | 2 | PASS |
+
+Coverage includes:
+
+- Valid environmental measurements and inclusive boundaries.
+- Out-of-range values and incorrect data types.
+- Missing and unavailable required fields.
+- NaN, infinities and boolean values.
+- Required RAWv2 format and reception metadata.
+- Optional RAWv2 fields.
+- Input dictionary preservation.
+- Official RAWv2 test vector integration.
+- Decoded unavailable measurement rejection.
+- Independent sensor validation.
+- Repeated validation and timestamp wraparound values.
+
+Timestamp tests verify structural acceptance only.
+They do not establish freshness calculation correctness.
+
+### T47 - Native MicroPython Validation
+
+| Parameter | Result |
+| --- | --- |
+| Simulated assertions | 243/243 PASS |
+| Physical measurements required | No |
+| Production validation module | PASS |
+| RAWv2 decoder integration | PASS |
+
+The native test exercised the production module on
+the physical Pico using synthetic measurements and
+the official RAWv2 test vector.
+
+### T48 - Repeated Validation Resource Test
+
+| Parameter | Result |
+| --- | --- |
+| Warm-up cycles | 100 |
+| Measured batches | 10 |
+| Cycles per measured batch | 1000 |
+| Validation calls per cycle | 4 |
+| Measured validation calls | 40000 |
+| Elapsed time | 7321 ms |
+| Initial free heap | 398592 bytes |
+| Minimum sampled free heap | 398512 bytes |
+| Final free heap | 398512 bytes |
+| Net free heap reduction | 80 bytes |
+| Validation errors | 0 |
+
+Each cycle exercised accepted and rejected measurements
+for both sensor types.
+
+| Completed calls | Free heap after garbage collection |
+| --- | --- |
+| 0 | 398592 bytes |
+| 4000 | 398512 bytes |
+| 8000 | 398512 bytes |
+| 12000 | 398512 bytes |
+| 16000 | 398512 bytes |
+| 20000 | 398512 bytes |
+| 24000 | 398512 bytes |
+| 28000 | 398512 bytes |
+| 32000 | 398512 bytes |
+| 36000 | 398512 bytes |
+| 40000 | 398512 bytes |
+
+The measured execution time includes assertions,
+garbage collection and diagnostic output.
+
+The sampled heap stabilized after the first batch.
+This observation does not establish the absence of all
+possible memory leaks or measure transient allocation peaks.
+
+### T49 - Combined Physical Measurement Validation
+
+Both production acquisition modules and their respective
+validation functions operated simultaneously on the Pico.
+
+| Parameter | Result |
+| --- | --- |
+| Configured test duration | 120 seconds |
+| Accepted DHT22 measurements | 12 |
+| Rejected DHT22 measurements | 0 |
+| Accepted RuuviTag measurements | 48 |
+| Rejected RuuviTag measurements | 0 |
+| Total accepted measurements | 60 |
+| DHT22 acquisition errors | 0 |
+| BLE advertisements received | 3998 |
+| Decoded target packets | 84 |
+| Duplicate measurements | 36 |
+| BLE decoding errors | 0 |
+| BLE scan errors | 0 |
+| Queue overflows | 0 |
+| Queue high-water mark | 1 of 16 |
+
+| Elapsed time | Accepted DHT22 | Accepted RuuviTag |
+| --- | --- | --- |
+| 30 seconds | 3 | 13 |
+| 60 seconds | 6 | 24 |
+| 90 seconds | 9 | 36 |
+| Final | 12 | 48 |
+
+The physical test required at least 11 accepted DHT22
+measurements and 20 accepted RuuviTag measurements,
+with no rejected measurements or specified acquisition
+and receiver errors.
+
+All acceptance criteria were satisfied.
+
+Initial, minimum sampled and final free heap were
+395872 bytes during the active physical test.
+
+### T50 - Cleanup and Complete Regression
+
+| Parameter | Result |
+| --- | --- |
+| Independent baseline heap | 426880 bytes |
+| Independent cleanup heap | 426880 bytes |
+| Pico filesystem | Empty |
+| Bluetooth after cleanup | Inactive |
+| Temporary host test file | Removed |
+| Source integrity | 7/7 PASS |
+| Windows regression | 227/227 PASS |
+| Windows regression time | 0.024 seconds |
+| Private configuration | Protected |
+
+### Current Automated Test Inventory
+
+| Test module | Tests |
+| --- | --- |
+| BLE receiver | 77 |
+| Configuration | 24 |
+| DHT22 acquisition | 60 |
+| RAWv2 decoder | 15 |
+| Measurement validation | 51 |
+| Total | 227 |
+
+### Measurement Validation Limitations
+
+The completed validation does not establish:
+
+- Absolute sensor accuracy against a calibrated reference.
+- Full application-level state update behavior.
+- Preservation of the last valid measurement in application state.
+- Freshness status transitions and timestamp age calculations.
+- Display framebuffer coexistence with the complete application.
+- Standalone boot, power recovery or long-term application stability.
+- Final device power consumption.
+
+The latest 227-test regression was performed on Windows.
+The corresponding Ubuntu regression remains pending.
+
+The physical validation duration was intentionally limited
+to two minutes. Earlier acquisition and receiver endurance
+tests remain part of the validation history.
+
+The complete application will receive additional
+integration, recovery and endurance testing.
+
+Independent sensor state management and freshness
+monitoring are the next development priorities.
 
 ## Planned Display Power-Saving Validation
 

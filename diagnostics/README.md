@@ -808,7 +808,8 @@ They do not establish:
 - Safe packet ownership transfer under all callback interleavings.
 - Lossless packet reception or processing.
 - Production sequence wraparound and restart handling.
-- Complete measurement validation and freshness monitoring.
+- Integrate production measurement validation with sensor state
+  management and freshness monitoring.
 - Concurrent live decoding, DHT22 acquisition and display rendering.
 
 The temporary single pending-packet implementation may
@@ -1431,8 +1432,9 @@ From the repository root:
 python -m unittest discover -s tests -v
 ```
 
-The complete suite contains 174 tests, including
-60 dedicated DHT22 acquisition tests.
+The complete suite contains 227 tests, including
+60 dedicated DHT22 acquisition tests and
+51 dedicated measurement validation tests.
 
 The desktop tests use simulated sensors and clocks.
 They do not require a connected Pico.
@@ -1630,3 +1632,127 @@ These diagnostics have not yet been implemented or executed.
 
 See [Planned Display Power-Saving Validation](../docs/testing.md#planned-display-power-saving-validation)
 for acceptance tests T26, T27 and T28.
+
+## Production Measurement Validation Diagnostics
+
+The production validation module is `src/validation.py`.
+Its functions accept measurements from the DHT22
+acquisition module and the production BLE receiver.
+
+Validation is separate from physical acquisition,
+protocol decoding and future sensor state management.
+
+### Desktop Validation Tests
+
+Run the dedicated validation tests from the repository root:
+
+~~~bash
+python -m unittest discover -s tests -p test_validation.py -v
+~~~
+
+Expected result: 51 tests passed.
+
+Run the complete desktop regression:
+
+~~~bash
+python -m unittest discover -s tests -q
+~~~
+
+Expected result: 227 tests passed.
+
+Neither command requires a connected Pico.
+
+### Validation Rejection Diagnostics
+
+| Reason | Diagnostic action |
+| --- | --- |
+| invalid_measurement | Verify that a measurement dictionary was supplied |
+| invalid_data_format | Verify RAWv2 decoding and format 5 |
+| invalid_temperature | Check availability, numeric type and configured temperature range |
+| invalid_humidity | Check availability, numeric type and humidity range |
+| invalid_pressure | Check decoded pressure availability and units in hPa |
+| invalid_sequence | Check RAWv2 sequence availability and integer range |
+| invalid_rssi | Check receiver metadata and configured RSSI range |
+| invalid_timestamp | Check that received_ms is a non-negative integer |
+
+Inspect the configured acceptance limits in `src/config.py`.
+
+Do not relax measurement limits merely to hide a sensor,
+decoder or acquisition fault.
+
+A returned measurement with a validation error must be
+distinguished from an acquisition poll returning None.
+
+A DHT22 poll returning None may indicate that no
+measurement is due or that an acquisition error occurred.
+Inspect the acquisition statistics to distinguish these
+conditions.
+
+A BLE receiver poll returning None may indicate an empty
+queue, a duplicate measurement or another receiver-level
+rejection. Inspect the receiver statistics separately.
+
+### Synthetic Validation Example
+
+The following example uses synthetic data only:
+
+~~~python
+from src.validation import validate_dht22
+
+measurement = {
+    "temperature": 23.5,
+    "humidity": 42.0,
+    "received_ms": 2000,
+}
+
+print(validate_dht22(measurement))
+
+measurement["temperature"] = 999
+
+print(validate_dht22(measurement))
+~~~
+
+Expected output:
+
+~~~text
+(True, None)
+(False, 'invalid_temperature')
+~~~
+
+For direct MicroPython imports with the source directory
+mounted, use `from validation import validate_dht22`.
+
+### Recorded Native and Physical Results
+
+| Diagnostic | Recorded result |
+| --- | --- |
+| Native MicroPython assertions | 243/243 PASS |
+| Repeated validation calls | 40000 PASS |
+| Repeated validation heap reduction | 80 bytes |
+| Physical test duration | 120 seconds |
+| Accepted DHT22 measurements | 12 |
+| Accepted RuuviTag measurements | 48 |
+| Rejected physical measurements | 0 |
+| Physical sampled free heap | 395872 bytes |
+| Independent cleanup heap | 426880 bytes |
+
+These results are historical reference measurements,
+not universal heap requirements for future firmware
+or application revisions.
+
+### Privacy and Integration Boundaries
+
+Do not publish the configured sensor MAC address,
+private configuration contents or live raw payloads
+containing the private sensor identity.
+
+Validation does not maintain last-valid measurement state
+or calculate freshness.
+
+A future state management layer must preserve the most
+recent accepted measurement when a new measurement
+is rejected.
+
+See [Testing](../docs/testing.md) and
+[Architecture](../docs/architecture.md) for the recorded
+validation results and integration contract.

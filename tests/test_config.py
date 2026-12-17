@@ -216,5 +216,74 @@ class TestConfig(unittest.TestCase):
                 load_target_mac()
 
 
+
+
+class TestValidationConfig(unittest.TestCase):
+
+    def test_validation_defaults(self):
+        from src import config
+
+        expected = {
+            "DHT22_TEMPERATURE_MIN_C": -40,
+            "DHT22_TEMPERATURE_MAX_C": 80,
+            "DHT22_HUMIDITY_MIN_PERCENT": 0,
+            "DHT22_HUMIDITY_MAX_PERCENT": 100,
+            "RUUVI_TEMPERATURE_MIN_C": -40,
+            "RUUVI_TEMPERATURE_MAX_C": 85,
+            "RUUVI_HUMIDITY_MIN_PERCENT": 0,
+            "RUUVI_HUMIDITY_MAX_PERCENT": 100,
+            "RUUVI_PRESSURE_MIN_HPA": 300,
+            "RUUVI_PRESSURE_MAX_HPA": 1200,
+            "RUUVI_SEQUENCE_MIN": 0,
+            "RUUVI_SEQUENCE_MAX": 65534,
+            "RUUVI_RSSI_MIN_DBM": -127,
+            "RUUVI_RSSI_MAX_DBM": 20,
+        }
+
+        for name, value in expected.items():
+            with self.subTest(setting=name):
+                actual = getattr(config, name)
+                self.assertIs(type(actual), int)
+                self.assertEqual(actual, value)
+
+    def test_validation_range_order(self):
+        from src import config
+
+        ranges = (
+            (
+                config.DHT22_TEMPERATURE_MIN_C,
+                config.DHT22_TEMPERATURE_MAX_C,
+            ),
+            (
+                config.DHT22_HUMIDITY_MIN_PERCENT,
+                config.DHT22_HUMIDITY_MAX_PERCENT,
+            ),
+            (
+                config.RUUVI_TEMPERATURE_MIN_C,
+                config.RUUVI_TEMPERATURE_MAX_C,
+            ),
+            (
+                config.RUUVI_HUMIDITY_MIN_PERCENT,
+                config.RUUVI_HUMIDITY_MAX_PERCENT,
+            ),
+            (
+                config.RUUVI_PRESSURE_MIN_HPA,
+                config.RUUVI_PRESSURE_MAX_HPA,
+            ),
+            (
+                config.RUUVI_SEQUENCE_MIN,
+                config.RUUVI_SEQUENCE_MAX,
+            ),
+            (
+                config.RUUVI_RSSI_MIN_DBM,
+                config.RUUVI_RSSI_MAX_DBM,
+            ),
+        )
+
+        for minimum, maximum in ranges:
+            with self.subTest(minimum=minimum, maximum=maximum):
+                self.assertLess(minimum, maximum)
+
+
 if __name__ == "__main__":
     unittest.main()

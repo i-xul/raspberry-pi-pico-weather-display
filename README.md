@@ -53,7 +53,8 @@ testing.
 
 The production DHT22 acquisition module is implemented
 and validated together with the production BLE receiver.
-Measurement validation, sensor state management,
+Production measurement validation is also implemented
+and validated. Sensor state management,
 freshness monitoring, display rendering, user input,
 power-saving behavior and complete standalone application
 integration remain under development.
@@ -521,8 +522,6 @@ design and application integration.
 
 ### Remaining Application Development
 
-- Measurement validation for both production sensor modules.
-- Measurement validation.
 - Independent sensor state management.
 - Measurement freshness monitoring.
 - Display rendering.
@@ -605,15 +604,85 @@ sensor connections were loose. Reconnecting the wires
 restored 40 successful measurements without changing
 production software.
 
+## Production Measurement Validation
+
+The hardware-independent validation module is implemented
+in `src/validation.py`.
+
+Both production acquisition modules provide measurements
+to sensor-specific validation functions before future
+application state updates.
+
+### Measurement Acceptance Rules
+
+| Parameter | DHT22 | RuuviTag |
+| --- | --- | --- |
+| Temperature | -40 to 80 C | -40 to 85 C |
+| Relative humidity | 0 to 100 % | 0 to 100 % |
+| Atmospheric pressure | Not applicable | 300 to 1200 hPa |
+| Measurement sequence | Not applicable | 0 to 65534 |
+| RSSI | Not applicable | -127 to 20 dBm |
+| Monotonic reception timestamp | Required | Required |
+
+All configured range boundaries are inclusive.
+
+Required measurements must be numeric and within their
+configured ranges. Boolean values, unavailable values,
+NaN, infinities and incorrect data types are rejected.
+
+The RuuviTag validator also requires RAWv2 data format 5.
+
+### Validation Interface
+
+The module provides `validate_dht22(measurement)` and
+`validate_ruuvi(measurement)`.
+
+Both functions return `(True, None)` for accepted
+measurements or `(False, reason)` for rejected measurements.
+
+Validation does not modify the supplied dictionary or
+maintain persistent sensor state.
+
+### Validation Results
+
+| Validation | Result |
+| --- | --- |
+| Permanent validation unit tests | 51/51 PASS |
+| Configuration unit tests | 24/24 PASS |
+| Complete Windows regression | 227/227 PASS |
+| Native MicroPython assertions | 243/243 PASS |
+| Repeated validation calls | 40000 PASS |
+| Physical DHT22 validation | 12/12 PASS |
+| Physical RuuviTag validation | 48/48 PASS |
+| Rejected physical measurements | 0 |
+| Combined physical validation duration | 120 seconds |
+
+The repeated validation test completed in 7321 ms.
+Free heap decreased by 80 bytes after garbage collection
+and remained unchanged across subsequent sampled batches.
+
+The physical validation test maintained 395872 bytes of
+free heap at all sampled checkpoints.
+
+Independent cleanup restored the original 426880 bytes
+of free heap.
+
+These results demonstrate successful component-level
+validation, not complete standalone application validation.
+
+Independent sensor state management and freshness
+monitoring remain the next development priorities.
+
 ### Current Automated Test Inventory
 
 | Test module | Tests |
 | --- | ---: |
 | BLE receiver | 77 |
-| Configuration | 22 |
+| Configuration | 24 |
 | DHT22 acquisition | 60 |
 | RAWv2 decoder | 15 |
-| **Total** | **174** |
+| Measurement validation | 51 |
+| **Total** | **227** |
 
 Run the complete desktop test suite from the repository root:
 
@@ -626,8 +695,8 @@ python -m unittest discover -s tests -v
 Production DHT22 acquisition and simultaneous production
 BLE reception have now been validated.
 
-The next development stage is measurement validation,
-followed by independent sensor state management,
+The next development stage is independent sensor state management,
+followed by
 freshness monitoring, display rendering, button handling,
 display power saving and complete standalone application
 integration.

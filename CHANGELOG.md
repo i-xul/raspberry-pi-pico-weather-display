@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Production Measurement Validation - 2026-12-17
+
+#### Added
+
+- Hardware-independent production measurement validation module.
+- Separate DHT22 and RuuviTag validation functions.
+- Fourteen centralized measurement acceptance limit constants.
+- Inclusive sensor-specific environmental measurement ranges.
+- Required timestamp and RAWv2 reception metadata checks.
+- Stable rejection reason identifiers.
+- Rejection of unavailable values, incorrect types, boolean
+  values, NaN and infinities.
+- Fifty-one permanent validation unit tests.
+- Two additional configuration unit tests.
+
+#### Validated
+
+- Complete Windows regression: 227/227 tests passed.
+- Native MicroPython validation: 243 assertions passed.
+- Repeated validation: 40000 calls completed in 7321 ms.
+- Sampled heap reduction of 80 bytes during repeated validation.
+- Two-minute simultaneous physical sensor validation.
+- Twelve accepted DHT22 measurements.
+- Forty-eight accepted RuuviTag measurements.
+- Zero rejected physical measurements.
+- Zero DHT22 acquisition, BLE decoding, scan or queue
+  overflow errors during the physical validation.
+- Stable sampled physical test heap of 395872 bytes.
+- Independent cleanup restored 426880 bytes of free heap.
+
+#### Changed
+
+- Measurement validation is now an implemented production component.
+- Updated the automated test inventory from 174 to 227 tests.
+- Updated the architecture and diagnostic documentation.
+- Independent sensor state management and freshness monitoring
+  are the next implementation priorities.
+
+#### Limitations
+
+- Application state updates and last-valid-value preservation
+  are not implemented by the validation module itself.
+- Timestamp validation checks type and non-negativity only.
+- Full application integration, display rendering, automatic
+  startup and standalone endurance testing remain pending.
+- The latest regression has been validated on Windows and
+  the physical Pico; the corresponding Ubuntu regression
+  has not yet been performed.
+
 ### Production DHT22 Acquisition - 2026-12-17
 
 #### Added

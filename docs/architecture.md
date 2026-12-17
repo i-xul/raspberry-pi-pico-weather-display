@@ -513,7 +513,7 @@ flowchart TD
     SEQUENCE{"New available sequence?"}
     RESULT["Return measurement and reception metadata"]
     IGNORE["Count and reject packet"]
-    VALIDATE["Planned measurement validation"]
+    VALIDATE["Production measurement validation"]
     STATE["Planned sensor state and freshness"]
 
     ADV --> IRQ
@@ -995,36 +995,147 @@ Sampled heap observations stabilized during the
 endurance phase. Independent cleanup returned free
 heap to 426,880 bytes.
 
-The next implementation stage is measurement validation.
+Measurement validation is implemented and validated.
+Independent sensor state management and freshness monitoring
+are the next implementation priorities.
 The full application, display framebuffer, freshness
 monitoring and user input have not yet been validated
 together with both production acquisition modules.
 
 ## Measurement Validation
 
-All decoded measurements must be validated before
-updating the application sensor state.
+All acquired measurements must pass sensor-specific
+validation before updating application sensor state.
 
-The implemented receiver and decoder already provide:
+The production validation module is `src/validation.py`.
+It is independent of hardware, Bluetooth, display rendering
+and persistent application state.
+
+### Responsibility Boundaries
+
+The receiver and decoder already provide:
 
 - Advertisement and payload structure validation.
 - Supported data format verification.
 - Configured sensor identity filtering.
-- RAWv2 unavailable-value conversion.
+- Conversion of unavailable RAWv2 fields to None.
 - Consecutive duplicate sequence detection.
 
-The planned application validation layer will provide
-physical measurement range checks and sensor-specific
-acceptance rules for decoded values.
+The validation module provides sensor-specific acceptance
+rules for environmental measurements and required metadata.
 
-Unavailable required measurements must be handled
-explicitly before updating valid sensor state.
+The future sensor state module will own accepted
+measurement storage, failure tracking and last-valid
+measurement timestamps.
 
-Sensor-specific validation rules will be maintained
-separately from display rendering.
+~~~mermaid
+flowchart TD
+    DHT["Production DHT22 acquisition"] --> VD["validate_dht22"]
+    BLE["Production BLE receiver"] --> VR["validate_ruuvi"]
+    VD --> A{"Accepted?"}
+    VR --> A
+    A -->|Yes| S["Planned sensor state update"]
+    A -->|No| E["Planned validation error tracking"]
+    E --> K["Preserve last valid measurement"]
+    S --> F["Planned freshness monitoring"]
+    K --> F
+~~~
 
-An invalid measurement must not replace the most
-recent valid measurement.
+The acquisition and validation stages are implemented.
+The downstream state and freshness stages remain planned.
+
+### Configured Acceptance Limits
+
+| Field | DHT22 | RuuviTag |
+| --- | --- | --- |
+| temperature | -40 to 80 C | -40 to 85 C |
+| humidity | 0 to 100 % | 0 to 100 % |
+| pressure | Not required | 300 to 1200 hPa |
+| data_format | Not required | Integer 5 |
+| measurement_sequence | Not required | Integer 0 to 65534 |
+| rssi | Not required | Integer -127 to 20 dBm |
+| received_ms | Non-negative integer | Non-negative integer |
+
+The environmental, sequence and RSSI boundaries are
+centralized in `src/config.py` and are inclusive.
+
+The pressure range is an application acceptance policy,
+not an assertion that the RAWv2 protocol can represent
+every value within that range.
+
+The RSSI range is an application metadata acceptance
+policy rather than a calibrated signal quality threshold.
+
+Environmental measurements accept exact integer and
+floating-point types. Boolean values are excluded.
+Ordered range comparisons reject NaN and infinities.
+
+Timestamps, sequence numbers and RSSI require exact
+integer types. Timestamp validation does not yet enforce
+the native ticks period or calculate measurement age.
+
+### Public Interface
+
+~~~python
+validate_dht22(measurement)
+validate_ruuvi(measurement)
+~~~
+
+Each function returns a two-element tuple:
+
+- `(True, None)` for accepted measurements.
+- `(False, reason)` for rejected measurements.
+
+The first invalid required field determines the returned
+rejection reason.
+
+| Rejection reason | Meaning |
+| --- | --- |
+| invalid_measurement | Input is not a dictionary |
+| invalid_data_format | RAWv2 format is missing or incorrect |
+| invalid_temperature | Temperature is unavailable, invalid or outside range |
+| invalid_humidity | Humidity is unavailable, invalid or outside range |
+| invalid_pressure | Pressure is unavailable, invalid or outside range |
+| invalid_sequence | Sequence is unavailable, invalid or outside range |
+| invalid_rssi | RSSI is unavailable, invalid or outside range |
+| invalid_timestamp | Timestamp is missing, negative or not an integer |
+
+The DHT22 validator checks temperature, humidity and
+timestamp in that order.
+
+The RuuviTag validator checks data format, temperature,
+humidity, pressure, sequence, RSSI and timestamp.
+
+Optional RAWv2 fields are not acceptance criteria.
+Sensor identity remains the receiver's responsibility.
+
+### State Integration Contract
+
+Validation does not modify the input dictionary,
+perform hardware acquisition, track duplicates,
+calculate freshness or maintain measurement history.
+
+The caller must distinguish an acquisition poll returning
+None from a returned measurement that fails validation.
+
+A rejected measurement must not replace the most recent
+valid measurement or refresh its accepted timestamp.
+
+This last-valid-value preservation contract belongs
+to the upcoming sensor state implementation.
+
+### Component Validation
+
+The validation module passed 51 permanent unit tests,
+243 native MicroPython assertions and 40000 repeated
+validation calls.
+
+The combined physical test accepted all 12 DHT22 and
+48 RuuviTag measurements over 120 seconds.
+
+The complete Windows regression contains 227 tests.
+
+Full application integration remains pending.
 
 ## Sensor State Management
 
@@ -1577,7 +1688,7 @@ operation must be tested on the physical Pico.
 | 3 | Activate dedicated RuuviTag and validate live decoding (completed) |
 | 4 | Implement production Bluetooth receiver and filtering (completed) |
 | 5 | Implement DHT22 acquisition (completed) |
-| 6 | Implement measurement validation |
+| 6 | Implement measurement validation (completed) |
 | 7 | Implement independent sensor states |
 | 8 | Implement freshness monitoring |
 | 9 | Implement application controller |
@@ -1615,7 +1726,7 @@ and functionally validated.
 | Preliminary duplicate sequence detection | Validated |
 | Production BLE receiver and decoder integration | Validated at component level |
 | Production MAC filtering | Implemented and validated |
-| Physical measurement validation | Pending |
+| Physical measurement validation | Implemented and validated |
 | Production measurement sequence handling | Implemented and validated |
 | Sensor freshness monitoring | Pending |
 
@@ -1739,7 +1850,7 @@ flowchart TD
     Q --> D["RAWv2 decoder"]
     D --> E["Measurement sequence filtering"]
     E --> R["Measurement and reception metadata"]
-    R --> F["Planned physical measurement validation"]
+    R --> F["Production physical measurement validation"]
     F --> G["Planned sensor state and freshness"]
     G --> I["Planned display rendering"]
 ~~~
@@ -1758,9 +1869,9 @@ sequence filtering.
 The decoder remains independent of Bluetooth hardware
 and does not maintain persistent sensor state.
 
-The remaining application data flow, including physical
-measurement validation, sensor state, freshness and
-display rendering, has not yet been implemented.
+Physical measurement validation is implemented and validated.
+The remaining application data flow, including sensor state,
+freshness and display rendering, has not yet been implemented.
 
 ### Source Reuse and MicroPython Compatibility
 
@@ -1833,12 +1944,11 @@ target identity filtering, bounded packet ownership
 management and duplicate handling have passed
 component-level validation.
 
-The next implementation stage will establish the
-production DHT22 acquisition module.
+Production DHT22 acquisition and physical measurement
+validation are implemented and validated.
 
-Physical measurement validation, sensor state management
-and freshness monitoring will be implemented in
-subsequent stages.
+Independent sensor state management and freshness monitoring
+will be implemented in the next development stage.
 
 Display integration, inactivity power saving and
 button-triggered wake-up remain planned functionality.
