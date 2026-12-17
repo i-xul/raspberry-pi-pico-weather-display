@@ -15,6 +15,10 @@ from src.config import (
     BLE_SCAN_ACTIVE,
     BLE_QUEUE_CAPACITY,
     BLE_POLL_INTERVAL_MS,
+    DHT22_PIN,
+    DHT22_MEASUREMENT_INTERVAL_MS,
+    DHT22_MIN_INTERVAL_MS,
+    DHT22_MAX_INTERVAL_MS,
     PLACEHOLDER_MAC,
     load_target_mac,
     parse_mac_address,
@@ -45,6 +49,49 @@ class TestConfig(unittest.TestCase):
     def test_queue_and_poll_defaults(self):
         self.assertEqual(BLE_QUEUE_CAPACITY, 16)
         self.assertEqual(BLE_POLL_INTERVAL_MS, 50)
+
+    def test_dht22_pin_default(self):
+        self.assertEqual(DHT22_PIN, 2)
+
+    def test_dht22_measurement_interval_default(self):
+        self.assertEqual(
+            DHT22_MEASUREMENT_INTERVAL_MS,
+            10000,
+        )
+
+    def test_dht22_min_interval_default(self):
+        self.assertEqual(DHT22_MIN_INTERVAL_MS, 2000)
+
+    def test_dht22_configuration_types(self):
+        settings = (
+            DHT22_PIN,
+            DHT22_MEASUREMENT_INTERVAL_MS,
+            DHT22_MIN_INTERVAL_MS,
+            DHT22_MAX_INTERVAL_MS,
+        )
+
+        for value in settings:
+            with self.subTest(value=value):
+                self.assertIs(type(value), int)
+
+    def test_dht22_timing_constraints(self):
+        self.assertGreaterEqual(
+            DHT22_MIN_INTERVAL_MS,
+            2000,
+        )
+        self.assertGreaterEqual(
+            DHT22_MEASUREMENT_INTERVAL_MS,
+            DHT22_MIN_INTERVAL_MS,
+        )
+
+    def test_dht22_max_interval_default(self):
+        self.assertEqual(DHT22_MAX_INTERVAL_MS, 3600000)
+
+    def test_dht22_upper_timing_constraint(self):
+        self.assertGreaterEqual(
+            DHT22_MAX_INTERVAL_MS,
+            DHT22_MEASUREMENT_INTERVAL_MS,
+        )
 
     def test_valid_mac_address(self):
         result = parse_mac_address(self.VALID_MAC)
